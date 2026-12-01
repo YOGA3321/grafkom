@@ -78,9 +78,13 @@ def walk_colors(node, out, depth=0):
 
 
 def material_base_color(mat):
-    """Ambil warna dasar representatif dari node tree prosedural."""
+    """Warna representatif: palet kuratif dulu, fallback ke node tree prosedural."""
     if mat is None:
         return (0.5, 0.5, 0.5)
+    low = mat.name.lower()
+    for keys, col in PALETTE:
+        if any(k in low for k in keys):
+            return col
     if mat.use_nodes:
         bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
         if bsdf:
@@ -156,7 +160,7 @@ def bake_vertex_colors(obj):
     # 1) base color per loop
     col = mesh.color_attributes.get("Col")
     if col is None:
-        col = mesh.color_attributes.new(name="Col", type="BYTE_COLOR", domain="CORNER")
+        col = mesh.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="CORNER")
     for poly in mesh.polygons:
         base = mats[poly.material_index] if poly.material_index < len(mats) else (0.5, 0.5, 0.5)
         for li in poly.loop_indices:
@@ -165,7 +169,7 @@ def bake_vertex_colors(obj):
     # 2) AO via cavity (operator menulis ke color attribute aktif)
     ao = mesh.color_attributes.get("AO")
     if ao is None:
-        ao = mesh.color_attributes.new(name="AO", type="BYTE_COLOR", domain="CORNER")
+        ao = mesh.color_attributes.new(name="AO", type="FLOAT_COLOR", domain="CORNER")
     for i in range(len(ao.data)):
         ao.data[i].color = (1, 1, 1, 1)
     mesh.color_attributes.active_color = ao
@@ -184,11 +188,21 @@ def bake_vertex_colors(obj):
         print("  ! vertex_color_dirt gagal:", exc)
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    # 3) kalikan Col * AO + variasi noise halus
+    # 3) kalikan Col * AO + variasi noise halus (per-vertex, deterministik)
+    from mathutils import noise as mnoise
+    cache = {}
     for i in range(len(col.data)):
         c = col.data[i].color
         a = ao.data[i].color[0] if ao.data and i < len(ao.data) else 1.0
-        shade = 0.55 + 0.45 * a
+        vi = mesh.loops[i].vertex_index if i < len(mesh.loops) else 0
+        f = cache.get(vi)
+        if f is None:
+            p = mesh.vertices[vi].co
+            n = mnoise.noise(p * 2.3) * 0.5 + mnoise.noise(p * 7.1) * 0.25
+            grad = 0.88 + 0.12 * min(1.0, max(0.0, p.z / 3.0))
+            f = (0.86 + 0.22 * (n * 0.5 + 0.5)) * grad
+            cache[vi] = f
+        shade = (0.72 + 0.28 * a) * f
         col.data[i].color = (c[0] * shade, c[1] * shade, c[2] * shade, 1.0)
 
     mesh.color_attributes.remove(ao)
@@ -313,13 +327,17 @@ for name, colls in groups.items():
         continue
     print(f"[{name}] objek={len(objs)}")
     joined = duplicate_join(objs, name)
-    bake_vertex_colors(joined)
-    export_glb(joined, f"{name}.glb")
+    lod1 = None
     if name == "rumah_eksterior_lod0":
+        decimate(joined, 0.42)
+        # copy SEBELUM bake: bake kedua akan kehilangan slot material asli
         lod1 = joined.copy()
         lod1.data = joined.data.copy()
         bpy.data.collections["__EXPORT__"].objects.link(lod1)
-        decimate(lod1, 0.22)
+    bake_vertex_colors(joined)
+    export_glb(joined, f"{name}.glb")
+    if lod1 is not None:
+        decimate(lod1, 0.33)
         bake_vertex_colors(lod1)
         export_glb(lod1, "rumah_eksterior_lod1.glb")
         bpy.data.objects.remove(lod1, do_unlink=True)
