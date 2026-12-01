@@ -6,7 +6,7 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
-  readonly clock = new THREE.Clock();
+
 
   onFrame: ((dt: number, elapsed: number) => void) | null = null;
   onStats: ((fps: number, calls: number, tris: number) => void) | null = null;
@@ -14,6 +14,8 @@ export class Engine {
   private readonly container: HTMLElement;
   private readonly quality: QualityManager;
   private raf = 0;
+  private lastTime = 0;
+  private elapsed = 0;
   private fps = 60;
   private statAccum = 0;
   private resizeObserver: ResizeObserver | null = null;
@@ -32,7 +34,7 @@ export class Engine {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setPixelRatio(quality.dpr);
     container.appendChild(this.renderer.domElement);
 
@@ -74,14 +76,16 @@ export class Engine {
 
   start(): void {
     if (this.raf) return;
-    this.clock.start();
+    this.lastTime = performance.now();
     const loop = (): void => {
       this.raf = requestAnimationFrame(loop);
-      const dtRaw = this.clock.getDelta();
-      const dt = Math.min(dtRaw, 0.05);
       const now = performance.now();
+      const dtRaw = (now - this.lastTime) / 1000;
+      this.lastTime = now;
+      const dt = Math.min(dtRaw, 0.05);
+      this.elapsed += dt;
 
-      this.onFrame?.(dt, this.clock.elapsedTime);
+      this.onFrame?.(dt, this.elapsed);
 
       const calls = this.renderer.info.render.calls;
       const tris = this.renderer.info.render.triangles;
