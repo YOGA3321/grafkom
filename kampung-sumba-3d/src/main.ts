@@ -16,6 +16,13 @@ if (!app) throw new Error("Elemen #app tidak ditemukan");
 
 const engine = new Engine(app, quality);
 
+if (import.meta.env.DEV) {
+  engine.renderer.debug.onShaderError = (gl, program, vs, fs) => {
+    (window as unknown as Record<string, unknown>).__shaderErr =
+      (gl.getShaderInfoLog(vs) ?? "") + (gl.getShaderInfoLog(fs) ?? "") + (gl.getProgramInfoLog(program) ?? "");
+  };
+}
+
 let dayNight: DayNightSystem | null = null;
 let village: VillageBuilder | null = null;
 

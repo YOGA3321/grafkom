@@ -16,6 +16,7 @@ export class PlayerController {
   private readonly input: InputSystem;
   private readonly physics: PhysicsWorld;
   private readonly spawn: THREE.Vector3;
+  private readonly spawnYaw: number;
   private readonly velocity = new THREE.Vector3();
   private climbZone: LadderZone | null = null;
 
@@ -31,6 +32,7 @@ export class PlayerController {
 
     const [lx, , lz] = layout.spawn.lookAt;
     this.yaw = Math.atan2(-(lx - sx), -(lz - sz));
+    this.spawnYaw = this.yaw;
     this.pitch = -0.02;
     this.syncCamera(0);
   }
@@ -119,6 +121,17 @@ export class PlayerController {
     }
     const bob = this.grounded ? Math.sin(this.bobPhase) * Math.min(0.045, speedNow * 0.008) : 0;
     this.syncCamera(bob);
+  }
+
+  /** Kembali ke titik awal kampung (tombol "Titik awal" / tombol R). */
+  respawn(): void {
+    const ground = this.physics.groundHeight(this.spawn.x, this.spawn.z);
+    this.feet.set(this.spawn.x, ground + 0.08, this.spawn.z);
+    this.velocity.set(0, 0, 0);
+    this.vy = 0;
+    this.yaw = this.spawnYaw;
+    this.pitch = -0.02;
+    this.syncCamera(0);
   }
 
   /** Arah pandang untuk raycast interaksi. */

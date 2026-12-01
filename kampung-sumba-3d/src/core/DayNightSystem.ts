@@ -20,8 +20,8 @@ interface Keyframe {
 const KEYS: Keyframe[] = [
   { t: 0, top: "#070d1c", horizon: "#101a30", sun: "#5b7bb5", sunI: 0.18, hemiSky: "#1b2a45", hemiGround: "#0a0906", hemiI: 0.3, fog: "#0a1020", fogD: 0.0072, env: 0.18, ambient: "#0d1526" },
   { t: 5, top: "#0e1730", horizon: "#26324e", sun: "#7c88b5", sunI: 0.22, hemiSky: "#2a3a55", hemiGround: "#0d0b08", hemiI: 0.34, fog: "#141c2c", fogD: 0.0062, env: 0.24, ambient: "#131c2e" },
-  { t: 6.4, top: "#3b4a6b", horizon: "#ffb36b", sun: "#ffb36b", sunI: 1.1, hemiSky: "#8a7c86", hemiGround: "#3a2a1c", hemiI: 0.5, fog: "#d9b28a", fogD: 0.0052, env: 0.55, ambient: "#4a3a34" },
-  { t: 9, top: "#7aa6d6", horizon: "#ffd9a8", sun: "#ffe0b0", sunI: 2.15, hemiSky: "#b9d4ef", hemiGround: "#5a4a34", hemiI: 0.62, fog: "#d7c3a1", fogD: 0.0036, env: 0.8, ambient: "#6b5a44" },
+  { t: 6.4, top: "#3b4a6b", horizon: "#ffb36b", sun: "#ffc89a", sunI: 1.1, hemiSky: "#8a7c86", hemiGround: "#3a2a1c", hemiI: 0.5, fog: "#d9b28a", fogD: 0.0052, env: 0.55, ambient: "#4a3a34" },
+  { t: 9, top: "#7aa6d6", horizon: "#ffd9a8", sun: "#ffeeda", sunI: 2.15, hemiSky: "#b9d4ef", hemiGround: "#5a4a34", hemiI: 0.62, fog: "#d7c3a1", fogD: 0.0036, env: 0.8, ambient: "#6b5a44" },
   { t: 12, top: "#5f96d6", horizon: "#cfe6ff", sun: "#fff8eb", sunI: 2.5, hemiSky: "#cfe4ff", hemiGround: "#6b5a40", hemiI: 0.68, fog: "#cbb896", fogD: 0.0032, env: 0.85, ambient: "#73604a" },
   { t: 15.5, top: "#6a94c8", horizon: "#ffe2b8", sun: "#ffd9a0", sunI: 2.2, hemiSky: "#c6d9ee", hemiGround: "#6a5238", hemiI: 0.64, fog: "#cdb694", fogD: 0.0034, env: 0.92, ambient: "#6d5942" },
   { t: 17.6, top: "#3c4a72", horizon: "#ff6e3a", sun: "#ff6e3a", sunI: 1.45, hemiSky: "#8a6f74", hemiGround: "#3c2a20", hemiI: 0.5, fog: "#c08a6a", fogD: 0.0048, env: 0.6, ambient: "#4b3a34" },

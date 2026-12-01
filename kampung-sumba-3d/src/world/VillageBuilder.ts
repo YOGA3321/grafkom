@@ -25,6 +25,10 @@ function fixDrawRange(root: THREE.Object3D): void {
     if (!Number.isFinite(geo.drawRange.count) || geo.drawRange.count <= 0) {
       geo.setDrawRange(0, total);
     }
+    // bounding volume dari geometry terkuantisasi tidak mencerminkan skala node
+    // (terrain 700 m bisa dianggap radius ~1 m lalu ter-cull); matikan culling
+    // untuk mesh besar yang selalu terlihat.
+    if (total > 20000) mesh.frustumCulled = false;
   });
 }
 
@@ -34,50 +38,6 @@ function fixDrawRange(root: THREE.Object3D): void {
  */
 type SurfaceKind = "house" | "ground" | "road" | "generic";
 
-/** Tekstur detail tileable (grayscale) untuk tanah/jalan, dibuat saat runtime. */
-function makeDetailTexture(kind: "ground" | "road"): THREE.DataTexture {
-  const S = 256;
-  const data = new Uint8Array(S * S * 4);
-  const rand = (x: number, y: number): number => {
-    const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-    return n - Math.floor(n);
-  };
-  const smooth = (x: number, y: number): number => {
-    let v = 0;
-    let w = 0;
-    for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        const k = 1 / (1 + Math.abs(dx) + Math.abs(dy));
-        v += rand((x + dx + S) % S, (y + dy + S) % S) * k;
-        w += k;
-      }
-    }
-    return v / w;
-  };
-  for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S; x++) {
-      const coarse = smooth(x >> 3, y >> 3);
-      const fine = rand(x, y);
-      let v = 0.55 + coarse * 0.5 + fine * 0.18;
-      if (kind === "road") v = 0.45 + coarse * 0.35 + fine * 0.4;
-      v = Math.max(0, Math.min(1, v));
-      const b = Math.round(90 + v * 165);
-      const i = (y * S + x) * 4;
-      data[i] = b;
-      data[i + 1] = kind === "ground" ? Math.round(b * 0.98) : Math.round(b * 0.94);
-      data[i + 2] = kind === "ground" ? Math.round(b * 0.86) : Math.round(b * 0.84);
-      data[i + 3] = 255;
-    }
-  }
-  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 function addSurfaceDetail(material: THREE.Material, kind: SurfaceKind = "generic"): void {
   const m = material as THREE.MeshStandardMaterial;
   if (!m || !m.isMeshStandardMaterial) return;
@@ -85,25 +45,18 @@ function addSurfaceDetail(material: THREE.Material, kind: SurfaceKind = "generic
     kind === "house"
       ? `float strands = sin(vWPos.y * 46.0 + dNoise(vWPos * 3.0) * 7.0);
          float grain = dNoise(vWPos * 6.0) * 0.45 + dNoise(vWPos * 19.0) * 0.3 + strands * 0.25;
-         diffuseColor.rgb *= 0.86 + 0.24 * grain;`
+         diffuseColor.rgb *= 0.90 + 0.14 * grain;`
       : kind === "ground"
-        ? `float patch = dNoise(vWPos * 0.35) * 0.6 + dNoise(vWPos * 1.1) * 0.4;
-           float speck = dNoise(vWPos * 24.0);
-           diffuseColor.rgb *= 0.78 + 0.30 * patch + 0.12 * speck;`
+        ? `float gPatch = dNoise(vWPos * 0.22) * 0.6 + dNoise(vWPos * 0.9) * 0.4;
+           float gSpeck = dNoise(vWPos * 26.0);
+           diffuseColor.rgb *= 0.93 + 0.09 * gPatch + 0.035 * gSpeck;`
         : kind === "road"
           ? `float gravel = dNoise(vWPos * 9.0) * 0.45 + dNoise(vWPos * 31.0) * 0.35 + dNoise(vWPos * 70.0) * 0.2;
              diffuseColor.rgb *= 0.74 + 0.42 * gravel;`
           : `float grain = dNoise(vWPos * 7.0) * 0.65 + dNoise(vWPos * 21.0) * 0.35;
              diffuseColor.rgb *= 0.90 + 0.18 * grain;`;
 
-  const detailTex = kind === "ground" || kind === "road" ? makeDetailTexture(kind) : null;
-  const detailScale = kind === "road" ? 1.1 : 0.32;
-
   m.onBeforeCompile = (shader) => {
-    if (detailTex) {
-      shader.uniforms.uDetail = { value: detailTex };
-      shader.uniforms.uDetailScale = { value: detailScale };
-    }
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;")
       .replace(
@@ -115,8 +68,6 @@ function addSurfaceDetail(material: THREE.Material, kind: SurfaceKind = "generic
         "#include <common>",
         `#include <common>
         varying vec3 vWPos;
-        uniform sampler2D uDetail;
-        uniform float uDetailScale;
         float dHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
         float dNoise(vec3 p) {
           vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -126,21 +77,7 @@ function addSurfaceDetail(material: THREE.Material, kind: SurfaceKind = "generic
             f.z);
         }`,
       )
-      .replace(
-        "#include <color_fragment>",
-        "#include <color_fragment>\n" +
-          shade +
-          (detailTex
-            ? `\nvec3 dtl = texture2D(uDetail, vWPos.xz * uDetailScale).rgb;
-               diffuseColor.rgb *= mix(vec3(1.0), dtl * 1.85, 0.8);`
-            : ""),
-      )
-      .replace(
-        "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>
-        float relief = dNoise(vWPos * 5.0) * 0.6 + dNoise(vWPos * 15.0) * 0.4;
-        normal = normalize(normal + vec3((relief - 0.5) * 0.45, (relief - 0.5) * 0.3, 0.0));`,
-      );
+      .replace("#include <color_fragment>", "#include <color_fragment>\n" + shade);
   };
   m.customProgramCacheKey = () => `vcol-detail-${kind}`;
   m.needsUpdate = true;
@@ -250,66 +187,60 @@ export class VillageBuilder {
     this.buildTrees("pohon_belakang", bundle.layout.trees.filter((t) => t.type === "belakang"), bundle);
 
     // -------- properti statis (kubur batu, tiang, tembok)
-    const propsRoot = bundle.gltfs.get("environment_props")!.scene;
-    propsRoot.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.castShadow = true;
-        m.receiveShadow = true;
-        addSurfaceDetail(materialOf(m), "generic");
-      }
-    });
-    this.group.add(propsRoot);
-    this.interactables.push(propsRoot);
+    const propsSrc = firstMesh(bundle.gltfs.get("environment_props")!.scene);
+    const propsMat = materialOf(propsSrc);
+    addSurfaceDetail(propsMat, "generic");
+    const propsMesh = new THREE.Mesh(bakedGeometry(propsSrc), propsMat);
+    propsMesh.name = "environment_props";
+    propsMesh.castShadow = true;
+    propsMesh.receiveShadow = true;
+    propsMesh.frustumCulled = false;
+    this.group.add(propsMesh);
+    this.interactables.push(propsMesh);
 
     // -------- lentera jalan (emissive malam)
-    const lanternRoot = bundle.gltfs.get("lanterns")!.scene;
-    let lanternMat: THREE.MeshStandardMaterial | null = null;
-    lanternRoot.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
-      m.receiveShadow = true;
-      const mat = materialOf(m);
-      if (mat instanceof THREE.MeshStandardMaterial) {
-        mat.emissive.setRGB(1, 0.62, 0.26);
-        mat.emissiveIntensity = 0.08;
-        lanternMat = mat;
-      }
-    });
+    const lanternSrc = firstMesh(bundle.gltfs.get("lanterns")!.scene);
+    const lanternMat = materialOf(lanternSrc) as THREE.MeshStandardMaterial;
+    lanternMat.emissive.setRGB(1, 0.62, 0.26);
+    lanternMat.emissiveIntensity = 0.08;
     this.lanternMaterial = lanternMat;
-    this.group.add(lanternRoot);
-    this.interactables.push(lanternRoot);
-    this.buildLanternGlow(lanternRoot);
+    const lanternMesh = new THREE.Mesh(bakedGeometry(lanternSrc), lanternMat);
+    lanternMesh.name = "lanterns";
+    lanternMesh.receiveShadow = true;
+    lanternMesh.frustumCulled = false;
+    this.group.add(lanternMesh);
+    this.interactables.push(lanternMesh);
+    this.buildLanternGlow(lanternMesh);
 
-    // -------- terrain + jalan
-    const terrainRoot = bundle.gltfs.get("terrain_kampung")!.scene;
-    terrainRoot.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.castShadow = false;
-        m.receiveShadow = true;
-        addSurfaceDetail(materialOf(m), "ground");
-      }
-    });
-    this.group.add(terrainRoot);
-    this.terrain = firstMesh(terrainRoot);
+    // -------- terrain + jalan (geometry di-bake ke float; node GLTF yang
+    // terkuantisasi tidak bisa digambar langsung oleh renderer)
+    const terrainSrc = firstMesh(bundle.gltfs.get("terrain_kampung")!.scene);
+    const terrainMat = materialOf(terrainSrc).clone() as THREE.MeshStandardMaterial;
+    addSurfaceDetail(terrainMat, "road");
+    const terrainMesh = new THREE.Mesh(bakedGeometry(terrainSrc), terrainMat);
+    terrainMesh.name = "terrain_kampung";
+    terrainMesh.castShadow = false;
+    terrainMesh.receiveShadow = true;
+    terrainMesh.frustumCulled = false;
+    this.group.add(terrainMesh);
+    this.terrain = terrainMesh;
 
-    // -------- jalan (mesh terpisah, 8 cm di atas terrain)
-    const roadsRoot = bundle.gltfs.get("jalan_kampung")!.scene;
-    roadsRoot.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.castShadow = false;
-        m.receiveShadow = true;
-        m.material = (m.material as THREE.Material).clone();
-        addSurfaceDetail(m.material as THREE.Material, "road");
-        (m.material as THREE.MeshStandardMaterial).polygonOffset = true;
-        (m.material as THREE.MeshStandardMaterial).polygonOffsetFactor = -2;
-        (m.material as THREE.MeshStandardMaterial).polygonOffsetUnits = -2;
-      }
-    });
-    this.group.add(roadsRoot);
-    this.roads = firstMesh(roadsRoot);
+    const roadsSrc = firstMesh(bundle.gltfs.get("jalan_kampung")!.scene);
+    const roadsMat = materialOf(roadsSrc).clone() as THREE.MeshStandardMaterial;
+    // jalur tanah di Blender lebih terang; vertex color terbakar AO membuatnya
+    // nyaris hitam di bayangan, jadi angkat albedo-nya.
+    roadsMat.color.setRGB(1.32, 1.26, 1.14);
+    roadsMat.polygonOffset = true;
+    roadsMat.polygonOffsetFactor = -2;
+    roadsMat.polygonOffsetUnits = -2;
+    addSurfaceDetail(roadsMat, "road");
+    const roadsMesh = new THREE.Mesh(bakedGeometry(roadsSrc), roadsMat);
+    roadsMesh.name = "jalan_kampung";
+    roadsMesh.castShadow = false;
+    roadsMesh.receiveShadow = true;
+    roadsMesh.frustumCulled = false;
+    this.group.add(roadsMesh);
+    this.roads = roadsMesh;
 
     // -------- interior HD (satu instance, dipindah ke rumah terdekat)
     this.interior = new THREE.Group();
