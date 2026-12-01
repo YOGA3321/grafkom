@@ -134,6 +134,7 @@ export class VillageBuilder {
   private lanternGlow: THREE.Points | null = null;
   private readonly lanternPositions: THREE.Vector3[] = [];
   private readonly lanternSpots: THREE.SpotLight[] = [];
+  private lampBudget = 4;
   private nightFactor = 0;
 
   private readonly frustum = new THREE.Frustum();
@@ -151,6 +152,7 @@ export class VillageBuilder {
   private lastCamera: THREE.PerspectiveCamera | null = null;
 
   constructor(scene: THREE.Scene, bundle: AssetBundle, quality: QualityManager) {
+    quality.addEventListener("change", () => this.setLampBudget(quality.settings.lampBudget));
     this.quality = quality;
     this.houses = bundle.layout.houses;
     this.group.name = "village";
@@ -194,7 +196,7 @@ export class VillageBuilder {
     propsMesh.name = "environment_props";
     propsMesh.castShadow = true;
     propsMesh.receiveShadow = true;
-    propsMesh.frustumCulled = false;
+    propsMesh.frustumCulled = true;
     this.group.add(propsMesh);
     this.interactables.push(propsMesh);
 
@@ -207,7 +209,7 @@ export class VillageBuilder {
     const lanternMesh = new THREE.Mesh(bakedGeometry(lanternSrc), lanternMat);
     lanternMesh.name = "lanterns";
     lanternMesh.receiveShadow = true;
-    lanternMesh.frustumCulled = false;
+    lanternMesh.frustumCulled = true;
     this.group.add(lanternMesh);
     this.interactables.push(lanternMesh);
     this.buildLanternGlow(lanternMesh);
@@ -221,7 +223,7 @@ export class VillageBuilder {
     terrainMesh.name = "terrain_kampung";
     terrainMesh.castShadow = false;
     terrainMesh.receiveShadow = true;
-    terrainMesh.frustumCulled = false;
+    terrainMesh.frustumCulled = true;
     this.group.add(terrainMesh);
     this.terrain = terrainMesh;
 
@@ -238,7 +240,7 @@ export class VillageBuilder {
     roadsMesh.name = "jalan_kampung";
     roadsMesh.castShadow = false;
     roadsMesh.receiveShadow = true;
-    roadsMesh.frustumCulled = false;
+    roadsMesh.frustumCulled = true;
     this.group.add(roadsMesh);
     this.roads = roadsMesh;
 
@@ -303,7 +305,7 @@ export class VillageBuilder {
     const mat = new THREE.PointsMaterial({
       map: tex,
       color: 0xffc27a,
-      size: 2.6,
+      size: 1.9,
       sizeAttenuation: true,
       transparent: true,
       opacity: 0,
@@ -314,6 +316,55 @@ export class VillageBuilder {
     this.lanternGlow.frustumCulled = false;
     this.group.add(this.lanternGlow);
     this.lanternPositions.push(...pts);
+    this.buildLanternPosts();
+  }
+
+  /**
+   * Tiang lentera prosedural: mesh lentera di GLB hanya berisi bola kaca,
+   * tanpa tiang, jadi bola tampak melayang. Tiang + dudukan dibuat di sini,
+   * tingginya mengikuti permukaan terrain di bawah tiap bola.
+   */
+  private buildLanternPosts(): void {
+    if (!this.lanternPositions.length || !this.terrain) return;
+    const ray = new THREE.Raycaster();
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x3a2a19, roughness: 0.94, metalness: 0 });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x241a10, roughness: 0.85, metalness: 0 });
+    const postGeo = new THREE.CylinderGeometry(0.05, 0.08, 1, 6, 1);
+    const capGeo = new THREE.CylinderGeometry(0.14, 0.09, 0.08, 8);
+    const n = this.lanternPositions.length;
+    const posts = new THREE.InstancedMesh(postGeo, postMat, n);
+    const caps = new THREE.InstancedMesh(capGeo, capMat, n);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const s = new THREE.Vector3(1, 1, 1);
+    const p = new THREE.Vector3();
+    const down = new THREE.Vector3(0, -1, 0);
+    this.lanternPositions.forEach((pt, i) => {
+      ray.set(new THREE.Vector3(pt.x, pt.y + 6, pt.z), down);
+      const hit = ray.intersectObject(this.terrain!, false)[0];
+      const ground = hit ? hit.point.y : 0;
+      const h = Math.max(0.8, pt.y - ground);
+      p.set(pt.x, ground + h / 2 - 0.04, pt.z);
+      s.set(1, h, 1);
+      posts.setMatrixAt(i, m.compose(p, q, s));
+      p.set(pt.x, pt.y - 0.07, pt.z);
+      s.set(1, 1, 1);
+      caps.setMatrixAt(i, m.compose(p, q, s));
+    });
+    posts.instanceMatrix.needsUpdate = true;
+    caps.instanceMatrix.needsUpdate = true;
+    posts.castShadow = true;
+    posts.receiveShadow = true;
+    posts.frustumCulled = false;
+    caps.receiveShadow = true;
+    caps.frustumCulled = false;
+    this.group.add(posts, caps);
+  }
+
+  /** Batasi jumlah lampu jalan aktif sesuai preset kualitas. */
+  setLampBudget(n: number): void {
+    this.lampBudget = Math.max(0, Math.min(this.lanternSpots.length, n));
+    for (let i = this.lampBudget; i < this.lanternSpots.length; i++) this.lanternSpots[i].intensity = 0;
   }
 
   private buildTrees(key: ModelKey, trees: TreePlacement[], bundle: AssetBundle): void {
@@ -402,15 +453,16 @@ export class VillageBuilder {
    */
   private updateLanternLight(camera: THREE.PerspectiveCamera): void {
     if (!this.lanternPositions.length || !this.lanternSpots.length) return;
+    const budget = Math.min(this.lampBudget, this.lanternSpots.length);
     const sorted = [...this.lanternPositions]
       .map((p) => ({ p, d: p.distanceToSquared(camera.position) }))
       .sort((a, b) => a.d - b.d)
-      .slice(0, this.lanternSpots.length);
+      .slice(0, budget);
 
     for (let i = 0; i < this.lanternSpots.length; i++) {
       const spot = this.lanternSpots[i];
       const item = sorted[i];
-      if (!item) {
+      if (!item || i >= budget) {
         spot.intensity = 0;
         continue;
       }

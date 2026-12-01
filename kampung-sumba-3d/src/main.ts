@@ -39,6 +39,7 @@ const hud = new HUD("Uma Mbatangu", quality, {
   },
   onQuality: (tier) => {
     quality.setTier(tier);
+    village?.setLampBudget(quality.settings.lampBudget);
     village?.invalidate();
     engine.applyQuality();
   },
@@ -52,6 +53,7 @@ async function boot(): Promise<void> {
 
   hud.setProgress(0.7, "membangun kampung");
   village = new VillageBuilder(engine.scene, bundle, quality);
+  village.setLampBudget(quality.settings.lampBudget);
 
   hud.setProgress(0.78, "menyiapkan fisika Rapier");
   const physics = await PhysicsWorld.create(village.terrain, village.roads, bundle.layout.houses, bundle.colliders);

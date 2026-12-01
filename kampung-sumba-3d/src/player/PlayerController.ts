@@ -12,6 +12,8 @@ export class PlayerController {
 
   private vy = 0;
   private bobPhase = 0;
+  private jumpBuffer = 0;
+  private coyote = 0;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly input: InputSystem;
   private readonly physics: PhysicsWorld;
@@ -76,24 +78,36 @@ export class PlayerController {
       }
     }
 
-    const baseSpeed = this.input.sprint ? 6.1 : 3.45;
+    const baseSpeed = this.input.sprint ? 6.5 : 3.95;
     const speed = this.climbZone ? 0 : baseSpeed;
 
     const wishX = (forwardX * move.y + rightX * move.x) * speed;
     const wishZ = (forwardZ * move.y + rightZ * move.x) * speed;
 
-    const accel = this.grounded || ladder ? 12 : 4.5;
-    this.velocity.x += (wishX - this.velocity.x) * Math.min(1, accel * dt);
-    this.velocity.z += (wishZ - this.velocity.z) * Math.min(1, accel * dt);
+    // akselerasi/decelerasi terpisah: start tidak "ngebut" mendadak, stop tidak melayang
+    const hasInput = Math.hypot(wishX, wishZ) > 0.01;
+    const accel = this.grounded || ladder ? (hasInput ? 13 : 20) : hasInput ? 5.5 : 3;
+    const k = Math.min(1, accel * dt);
+    this.velocity.x += (wishX - this.velocity.x) * k;
+    this.velocity.z += (wishZ - this.velocity.z) * k;
 
     if (this.climbZone) {
       this.vy = move.y * 2.4;
     } else {
-      this.vy -= 22 * dt;
-      if (this.input.takeJump() && this.grounded) this.vy = 6.4;
+      // gravitasi 2x lebih kuat saat jatuh supaya lompat terasa responsif
+      const g = this.vy < 0 ? 34 : 26;
+      this.vy -= g * dt;
+      if (this.input.takeJump()) this.jumpBuffer = 0.26;
+      this.coyote = this.grounded ? 0.1 : Math.max(0, this.coyote - dt);
+      if (this.jumpBuffer > 0 && this.coyote > 0) {
+        this.vy = 7.6;
+        this.jumpBuffer = 0;
+        this.coyote = 0;
+        this.grounded = false;
+      }
     }
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
 
-    if (this.grounded && this.vy < 0) this.vy = -1.2;
     this.vy = Math.max(this.vy, -38);
 
     const desired = new THREE.Vector3(this.velocity.x * dt, this.vy * dt, this.velocity.z * dt);
@@ -105,7 +119,8 @@ export class PlayerController {
     // hentikan velocity bila tertahan dinding
     if (Math.abs(moved.x) < Math.abs(desired.x) * 0.35) this.velocity.x *= 0.4;
     if (Math.abs(moved.z) < Math.abs(desired.z) * 0.35) this.velocity.z *= 0.4;
-    if (moved.y <= 0.0001 && this.vy < 0) this.vy = 0;
+    // vy hanya dinolkan saat benar-benar mendarat; jangan saat masih jatuh
+    if (this.grounded && this.vy < 0) this.vy = -1.2;
 
     // jangan pernah jatuh menembus dunia
     if (this.feet.y < -8) {

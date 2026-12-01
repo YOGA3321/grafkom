@@ -231,8 +231,8 @@ export class DayNightSystem {
     this.sunDir.set(Math.cos(hourAngle), Math.sin(hourAngle) * 0.94, 0.38).normalize();
 
     const sunAngleDeg = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(this.sunDir.y, -1, 1)));
-    const moved = this.lastShadowPos.distanceToSquared(playerPos) > 2.25;
-    const sunMoved = Math.abs(sunAngleDeg - this.lastSunAngle) > 1;
+    const moved = this.lastShadowPos.distanceToSquared(playerPos) > 12.25;
+    const sunMoved = Math.abs(sunAngleDeg - this.lastSunAngle) > 2;
     if (moved || sunMoved) {
       this.updateShadow(playerPos, sunAngleDeg);
     }

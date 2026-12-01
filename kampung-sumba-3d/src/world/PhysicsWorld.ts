@@ -51,8 +51,8 @@ export class PhysicsWorld {
     this.controller = world.createCharacterController(0.06);
     this.controller.enableAutostep(0.45, 0.04, true);
     this.controller.enableSnapToGround(0.45);
-    this.controller.setMaxSlopeClimbAngle((58 * Math.PI) / 180);
-    this.controller.setMinSlopeSlideAngle((62 * Math.PI) / 180);
+    this.controller.setMaxSlopeClimbAngle((68 * Math.PI) / 180);
+    this.controller.setMinSlopeSlideAngle((73 * Math.PI) / 180);
     this.controller.setApplyImpulsesToDynamicBodies(false);
 
     this.playerBody = world.createRigidBody(
@@ -159,8 +159,7 @@ export class PhysicsWorld {
       );
 
       if (floor) {
-        // depan lantai dipangkas sampai ujung ramp supaya tidak ada tepi yang
-        // menghalangi karakter di atas ramp
+        // pangkas tepi depan lantai sampai ujung atas ramp (sisi dalam tangga)
         const fMin = new THREE.Vector3(floor.min.x, floor.min.y, floor.min.z);
         const fMax = new THREE.Vector3(floor.max.x, floor.max.y, front ? front.min.z + 0.05 : floor.max.z);
         const slab = boxFrom(fMin, fMax);
@@ -199,15 +198,20 @@ export class PhysicsWorld {
         this.addBox(body, new THREE.Vector3(cx, 1.55, cz), new THREE.Vector3(1.9, 0.55, 1.7), 0.7);
       }
 
-      // tangga beranda -> ramp (lebih halus untuk character controller)
+      // tangga beranda -> ramp dari kaki tangga (z luar) ke tepi lantai.
+      // Arah harus naik menuju rumah, bukan sebaliknya.
       if (front) {
+        const topZ = front.min.z;
+        const topY = floor ? floor.max.y : 1.0;
+        // mulai sedikit di bawah/di luar tangga supaya ujung ramp tidak menjadi
+        // dinding kecil yang menahan karakter (autostep gagal di tepi miring)
         this.addRamp(
           body,
           front.half.x * 2,
-          front.max.z,
-          front.min.y,
-          front.min.z,
-          1.0,
+          front.max.z + 0.45,
+          front.min.y - 0.28,
+          topZ,
+          topY,
           front.center.x,
         );
       }

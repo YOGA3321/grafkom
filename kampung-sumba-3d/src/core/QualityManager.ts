@@ -14,6 +14,10 @@ export interface QualitySettings {
   antialias: boolean;
   /** Anisotropi tekstur (dipakai bila ada tekstur). */
   anisotropy: number;
+  /** Skala resolusi render (1 = native, <1 = di-upscale). */
+  renderScale: number;
+  /** Jumlah lampu jalan (SpotLight) yang aktif. */
+  lampBudget: number;
 }
 
 const PRESETS: Record<QualityTier, QualitySettings> = {
@@ -22,30 +26,36 @@ const PRESETS: Record<QualityTier, QualitySettings> = {
     label: "HD",
     dprCap: 2,
     shadowMap: 2048,
-    lod0Distance: 34,
+    lod0Distance: 52,
     maxInteriors: 2,
     antialias: true,
     anisotropy: 8,
+    renderScale: 1,
+    lampBudget: 4,
   },
   balanced: {
     tier: "balanced",
     label: "Seimbang",
     dprCap: 1.5,
-    shadowMap: 1536,
-    lod0Distance: 26,
+    shadowMap: 1024,
+    lod0Distance: 34,
     maxInteriors: 1,
     antialias: true,
     anisotropy: 4,
+    renderScale: 0.82,
+    lampBudget: 2,
   },
   low: {
     tier: "low",
     label: "Hemat",
     dprCap: 1.15,
-    shadowMap: 1024,
-    lod0Distance: 18,
+    shadowMap: 512,
+    lod0Distance: 22,
     maxInteriors: 1,
     antialias: false,
     anisotropy: 2,
+    renderScale: 0.7,
+    lampBudget: 0,
   },
 };
 
@@ -81,7 +91,7 @@ export class QualityManager extends EventTarget {
   /** DPR efektif setelah adaptive scaling. */
   get dpr(): number {
     const device = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
-    return Math.min(device, this.settings.dprCap) * this.adaptive;
+    return Math.min(device, this.settings.dprCap) * this.settings.renderScale * this.adaptive;
   }
 
   setTier(tier: QualityTier): void {
@@ -94,7 +104,7 @@ export class QualityManager extends EventTarget {
   /** Dipanggil setiap frame oleh Engine. */
   reportFrame(ms: number, now: number): void {
     if (ms <= 0 || ms > 200) return;
-    if (now - this.lastChange < 1500) return;
+    if (now - this.lastChange < 3500) return;
 
     if (ms > 21) {
       this.slowWindows++;
@@ -108,11 +118,11 @@ export class QualityManager extends EventTarget {
     }
 
     let next = this.adaptive;
-    if (this.slowWindows >= 45 && this.adaptive > 0.7) next = this.adaptive - 0.08;
-    else if (this.fastWindows >= 120 && this.adaptive < 1) next = this.adaptive + 0.05;
+    if (this.slowWindows >= 90 && this.adaptive > 0.75) next = this.adaptive - 0.06;
+    else if (this.fastWindows >= 240 && this.adaptive < 1) next = this.adaptive + 0.04;
 
     if (next !== this.adaptive) {
-      this.adaptive = Math.min(1, Math.max(0.7, next));
+      this.adaptive = Math.min(1, Math.max(0.75, next));
       this.lastChange = now;
       this.slowWindows = 0;
       this.fastWindows = 0;
