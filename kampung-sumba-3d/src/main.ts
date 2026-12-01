@@ -79,6 +79,7 @@ async function boot(): Promise<void> {
     player.update(dt);
     physics.step(dt);
     village.update(engine.camera, dt);
+    dayNight.setIndoor(village.isInside ? 1 : 0, dt);
     dayNight.update(dt, player.feet);
     village.setNightFactor(dayNight.night);
 

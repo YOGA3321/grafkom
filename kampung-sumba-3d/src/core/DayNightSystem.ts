@@ -81,6 +81,7 @@ export class DayNightSystem {
   private lastShadowPos = new THREE.Vector3(1e9, 0, 0);
   private lastSunAngle = 99;
   private nightFactor = 0;
+  private indoor = 0;
   private elapsed = 0;
   private readonly pmrem: THREE.PMREMGenerator;
 
@@ -210,6 +211,11 @@ export class DayNightSystem {
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
   }
 
+  /** 0 = di luar, 1 = di dalam rumah (meredupkan cahaya luar). */
+  setIndoor(target: number, dt: number): void {
+    this.indoor += (target - this.indoor) * Math.min(1, dt * 6);
+  }
+
   update(dt: number, playerPos: THREE.Vector3): void {
     this.elapsed += dt;
     if (this.auto) {
@@ -234,6 +240,13 @@ export class DayNightSystem {
     this.nightFactor = THREE.MathUtils.smoothstep(-this.sunDir.y, 0.02, 0.35);
     this.starMat.opacity = this.nightFactor * 0.9;
     this.stars.visible = this.starMat.opacity > 0.02;
+
+    // cahaya luar tidak menembus atap: redam saat berada di dalam rumah
+    if (this.indoor > 0.001) {
+      this.hemi.intensity *= 1 - 0.55 * this.indoor;
+      this.sunLight.intensity *= 1 - 0.5 * this.indoor;
+      this.scene.environmentIntensity *= 1 - 0.55 * this.indoor;
+    }
 
     // lentera & interior lights
     this.updateInteriorLights(playerPos);
@@ -323,8 +336,8 @@ export class DayNightSystem {
     const near = THREE.MathUtils.clamp(1 - (bestDist - 9) / 8, 0, 1);
     const nightBoost = 0.35 + this.nightFactor * 0.65;
     const flicker = 0.9 + Math.sin(this.elapsed * 11.3) * 0.05 + Math.sin(this.elapsed * 27.7) * 0.03;
-    this.tungku.intensity = near * nightBoost * 9 * flicker;
-    this.bohlam.intensity = near * nightBoost * 4.2;
+    this.tungku.intensity = near * (nightBoost + this.indoor * 0.9) * 9 * flicker;
+    this.bohlam.intensity = near * (nightBoost + this.indoor * 1.1) * 4.2;
   }
 
   dispose(): void {

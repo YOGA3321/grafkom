@@ -88,6 +88,7 @@ export class VillageBuilder {
   private lastCamQuat = new THREE.Quaternion(0, 0, 0, -1);
   private activeHouse = -1;
   private dirty = true;
+  private lastCamera: THREE.PerspectiveCamera | null = null;
 
   constructor(scene: THREE.Scene, bundle: AssetBundle, quality: QualityManager) {
     this.quality = quality;
@@ -207,7 +208,13 @@ export class VillageBuilder {
   }
 
   /** Panggil tiap frame; frustum/LOD hanya dihitung ulang saat kamera berubah. */
+  get isInside(): boolean {
+    if (!this.interior.visible || this.activeHouse < 0 || !this.lastCamera) return false;
+    return this.houseDistance(this.activeHouse, this.lastCamera) <= 10.5;
+  }
+
   update(camera: THREE.PerspectiveCamera, dt: number, playerInsideTolerance = 10.5): void {
+    this.lastCamera = camera;
     const moved = camera.position.distanceToSquared(this.lastCamPos) > 0.16;
     const rotated = this.lastCamQuat.angleTo(camera.quaternion) > 0.012;
     if (!moved && !rotated && !this.dirty) {
