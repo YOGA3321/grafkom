@@ -17,8 +17,8 @@ bukan estimasi.
 
 | Metrik | Spawn | Di dalam rumah | Target plan |
 |---|---|---|---|
-| Draw calls | **7** | **9** | ≤ 120 |
-| Triangles | **421.279** | **731.533** | ≤ 450.000 |
+| Draw calls | **9** | **11** | ≤ 120 |
+| Triangles | **421.629** | **731.533** | ≤ 450.000 |
 | FPS (HUD) | **60** | 60 | 60 |
 | Interior aktif | – | 1 (`#01`) | ≤ 2 |
 | Console error | **0** | 0 | 0 |

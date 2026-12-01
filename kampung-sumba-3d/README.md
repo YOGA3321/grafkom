@@ -8,8 +8,8 @@ Eksplorasi WebGL 3D interaktif perkampungan adat Sumba di atas **Three.js r186 +
 |---|---|
 | 15 rumah | `InstancedMesh` dua pool (LOD0 46.9k tris / LOD1 10.6k tris) + frustum culling per-instance, update hanya saat kamera bergerak |
 | Interior HD | Satu mesh 54k tris di-precompile saat loading, dipindah ke rumah terdekat; zona 2 + histeresis (aktif <16 m, tetap aktif <10.5 m, lepas >19 m) |
-| Siklus 24 jam | `DayNightSystem`: kubah langit shader, bintang, 10 keyframe warna, IBL PMREM sekali saat loading, bayangan "texel-snapped" yang hanya update tiap 1.5 m / 1° |
-| Lentera malam | Material emissive `Lentera_Emissive` dinaikkan otomatis saat night factor → 1 (tanpa lampu real-time tambahan) |
+| Siklus 24 jam | `DayNightSystem` (Neutral tone mapping): kubah langit shader, bintang, 10 keyframe warna, IBL PMREM sekali saat loading, bayangan "texel-snapped" yang hanya update tiap 1.5 m / 1° |
+| Lentera malam | Emissive + sprite glow aditif di tiap titik lentera + 1 PointLight hangat yang mengikuti lentera terdekat |
 | Fisika | Rapier trimesh terrain + proxy collider per rumah (lantai, 4 dinding dengan pintu, ramp beranda, ramp tangga belakang, dek, loteng dengan hatch) |
 | Player | Kinematic character controller: jalan/lari/lompat, autostep, slope 58°, panjat loteng (ladder zone 1.0 → 6.2 m) |
 | Interaksi | Raycast 3.4 m ke lentera/kubur batu, tombol `E`, toast edukasi (hook untuk misi lanjutan) |
@@ -17,6 +17,10 @@ Eksplorasi WebGL 3D interaktif perkampungan adat Sumba di atas **Three.js r186 +
 | Kualitas | Preset HD / Seimbang / Hemat + adaptive DPR (0.7–1.0 × cap) berdasarkan frame time |
 
 ## Menjalankan
+
+**Cara cepat (Windows):** klik dua kali `start.bat` — dependency diinstall otomatis, server jalan, browser terbuka.
+
+Manual:
 
 ```bash
 cd kampung-sumba-3d
@@ -40,7 +44,7 @@ npm run preview
 
 ```
 kampung-sumba-3d/
-├── public/assets/models/*.glb     # meshopt, vertex-color baked
+├── public/assets/models/*.glb     # meshopt, vertex-color baked (termasuk jalan_kampung.glb)
 ├── public/assets/data/*.json      # layout 15 rumah + 25 pohon, bbox collider
 ├── public/libs/basis/             # basis transcoder (siap untuk aset KTX2)
 ├── scripts/blender/bake_and_export_glb.py
