@@ -40,6 +40,7 @@ Menurunkan `lod0Distance` di `QualityManager` (34 → 24) cukup untuk kembali di
 | Waktu | Night factor | Emissive lentera |
 |---|---|---|
 | 08:30 | 0 | 0.05 |
+| 09:00 (di dalam) | 0.08 | sun 2.15 → **1.08**, env 0.80 → **0.36** |
 | 21:00 | **1.00** | **3.25** |
 
 Screenshot malam menunjukkan langit hitam + ±1.400 bintang, siluet 15 rumah, dan
