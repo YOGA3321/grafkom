@@ -1,0 +1,444 @@
+{
+  "coordinateSystem": "three.js Y-up (dikonversi dari Blender Z-up: x, z, -y)",
+  "houses": [
+    {
+      "id": 1,
+      "name": "Rumah_01",
+      "pos": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotY": 0.0
+    },
+    {
+      "id": 2,
+      "name": "Rumah_02",
+      "pos": [
+        -31.0,
+        0.0,
+        1.0
+      ],
+      "rotY": 0.0436
+    },
+    {
+      "id": 3,
+      "name": "Rumah_03",
+      "pos": [
+        -61.0,
+        0.0,
+        -2.0
+      ],
+      "rotY": -0.0698
+    },
+    {
+      "id": 4,
+      "name": "Rumah_04",
+      "pos": [
+        31.0,
+        0.0,
+        -1.5
+      ],
+      "rotY": -0.0524
+    },
+    {
+      "id": 5,
+      "name": "Rumah_05",
+      "pos": [
+        -21.0,
+        0.0,
+        45.5
+      ],
+      "rotY": 3.098
+    },
+    {
+      "id": 6,
+      "name": "Rumah_06",
+      "pos": [
+        -52.0,
+        0.0,
+        44.5
+      ],
+      "rotY": -3.0805
+    },
+    {
+      "id": 7,
+      "name": "Rumah_07",
+      "pos": [
+        25.0,
+        0.0,
+        45.5
+      ],
+      "rotY": 3.0805
+    },
+    {
+      "id": 8,
+      "name": "Rumah_08",
+      "pos": [
+        82.0,
+        0.0,
+        14.0
+      ],
+      "rotY": -1.8021
+    },
+    {
+      "id": 9,
+      "name": "Rumah_09",
+      "pos": [
+        84.0,
+        0.0,
+        -22.0
+      ],
+      "rotY": -1.3395
+    },
+    {
+      "id": 10,
+      "name": "Rumah_10",
+      "pos": [
+        55.0,
+        0.0,
+        -58.0
+      ],
+      "rotY": -0.4809
+    },
+    {
+      "id": 11,
+      "name": "Rumah_11",
+      "pos": [
+        35.0,
+        0.0,
+        -26.0
+      ],
+      "rotY": 1.5184
+    },
+    {
+      "id": 12,
+      "name": "Rumah_12",
+      "pos": [
+        11.0,
+        0.0,
+        -65.0
+      ],
+      "rotY": 0.0349
+    },
+    {
+      "id": 13,
+      "name": "Rumah_13",
+      "pos": [
+        -30.0,
+        0.0,
+        -62.0
+      ],
+      "rotY": -0.0524
+    },
+    {
+      "id": 14,
+      "name": "Rumah_14",
+      "pos": [
+        -76.0,
+        0.0,
+        -54.0
+      ],
+      "rotY": 0.5753
+    },
+    {
+      "id": 15,
+      "name": "Rumah_15",
+      "pos": [
+        -105.0,
+        0.0,
+        -12.0
+      ],
+      "rotY": 1.5272
+    }
+  ],
+  "trees": [
+    {
+      "name": "Pohon_Kampung_01",
+      "type": "depan",
+      "pos": [
+        -20.357,
+        0.0,
+        -29.585
+      ],
+      "rotY": 0.5518,
+      "scale": 1.224
+    },
+    {
+      "name": "Pohon_Kampung_02",
+      "type": "belakang",
+      "pos": [
+        -60.1,
+        0.0,
+        -18.63
+      ],
+      "rotY": -1.6299,
+      "scale": 1.066
+    },
+    {
+      "name": "Pohon_Kampung_04",
+      "type": "belakang",
+      "pos": [
+        12.726,
+        0.0,
+        -26.353
+      ],
+      "rotY": -2.6627,
+      "scale": 0.928
+    },
+    {
+      "name": "Pohon_Kampung_05",
+      "type": "depan",
+      "pos": [
+        36.154,
+        0.0,
+        1.496
+      ],
+      "rotY": 1.3776,
+      "scale": 0.913
+    },
+    {
+      "name": "Pohon_Kampung_06",
+      "type": "belakang",
+      "pos": [
+        67.433,
+        0.0,
+        -15.925
+      ],
+      "rotY": -2.5374,
+      "scale": 0.862
+    },
+    {
+      "name": "Pohon_Kampung_07",
+      "type": "depan",
+      "pos": [
+        107.411,
+        0.0,
+        -16.185
+      ],
+      "rotY": -0.3487,
+      "scale": 1.04
+    },
+    {
+      "name": "Pohon_Kampung_08",
+      "type": "belakang",
+      "pos": [
+        92.48,
+        0.0,
+        -50.782
+      ],
+      "rotY": -2.4955,
+      "scale": 0.94
+    },
+    {
+      "name": "Pohon_Kampung_09",
+      "type": "depan",
+      "pos": [
+        68.654,
+        0.0,
+        -60.221
+      ],
+      "rotY": 0.54,
+      "scale": 0.987
+    },
+    {
+      "name": "Pohon_Kampung_10",
+      "type": "belakang",
+      "pos": [
+        31.922,
+        0.0,
+        -45.613
+      ],
+      "rotY": 0.1799,
+      "scale": 1.243
+    },
+    {
+      "name": "Pohon_Kampung_11",
+      "type": "depan",
+      "pos": [
+        -21.235,
+        0.0,
+        -60.908
+      ],
+      "rotY": 2.4428,
+      "scale": 0.898
+    },
+    {
+      "name": "Pohon_Kampung_12",
+      "type": "belakang",
+      "pos": [
+        -60.313,
+        0.0,
+        -84.664
+      ],
+      "rotY": -2.541,
+      "scale": 1.202
+    },
+    {
+      "name": "Pohon_Kampung_13",
+      "type": "depan",
+      "pos": [
+        -87.214,
+        0.0,
+        -54.681
+      ],
+      "rotY": -0.1825,
+      "scale": 0.972
+    },
+    {
+      "name": "Pohon_Kampung_14",
+      "type": "belakang",
+      "pos": [
+        -102.86,
+        0.0,
+        5.892
+      ],
+      "rotY": 1.6849,
+      "scale": 1.03
+    },
+    {
+      "name": "Pohon_Kampung_15",
+      "type": "depan",
+      "pos": [
+        -104.862,
+        0.0,
+        46.847
+      ],
+      "rotY": 2.8467,
+      "scale": 1.054
+    },
+    {
+      "name": "Pohon_Kampung_16",
+      "type": "belakang",
+      "pos": [
+        -64.247,
+        0.0,
+        40.873
+      ],
+      "rotY": 3.1369,
+      "scale": 1.052
+    },
+    {
+      "name": "Pohon_Kampung_17",
+      "type": "depan",
+      "pos": [
+        -23.93,
+        0.0,
+        71.418
+      ],
+      "rotY": -2.1001,
+      "scale": 1.219
+    },
+    {
+      "name": "Pohon_Kampung_18",
+      "type": "belakang",
+      "pos": [
+        0.66,
+        0.0,
+        44.238
+      ],
+      "rotY": 2.9293,
+      "scale": 1.032
+    },
+    {
+      "name": "Pohon_Kampung_19",
+      "type": "depan",
+      "pos": [
+        31.304,
+        0.0,
+        65.596
+      ],
+      "rotY": 2.7143,
+      "scale": 0.875
+    },
+    {
+      "name": "Pohon_Kampung_20",
+      "type": "belakang",
+      "pos": [
+        55.021,
+        0.0,
+        50.219
+      ],
+      "rotY": -0.5771,
+      "scale": 1.203
+    },
+    {
+      "name": "Pohon_Kampung_21",
+      "type": "depan",
+      "pos": [
+        36.759,
+        0.0,
+        -23.062
+      ],
+      "rotY": 1.2012,
+      "scale": 0.976
+    },
+    {
+      "name": "Pohon_Kampung_22",
+      "type": "belakang",
+      "pos": [
+        -29.119,
+        0.0,
+        -38.429
+      ],
+      "rotY": -1.8476,
+      "scale": 1.017
+    },
+    {
+      "name": "Pohon_Kampung_23",
+      "type": "depan",
+      "pos": [
+        -37.442,
+        0.0,
+        -20.699
+      ],
+      "rotY": -1.8669,
+      "scale": 0.867
+    },
+    {
+      "name": "Pohon_Kampung_24",
+      "type": "belakang",
+      "pos": [
+        53.482,
+        0.0,
+        24.305
+      ],
+      "rotY": 2.7385,
+      "scale": 1.069
+    },
+    {
+      "name": "Pohon_Kampung_25",
+      "type": "depan",
+      "pos": [
+        -28.595,
+        0.0,
+        2.886
+      ],
+      "rotY": -0.3934,
+      "scale": 0.984
+    },
+    {
+      "name": "Pohon_Kampung_26",
+      "type": "belakang",
+      "pos": [
+        50.264,
+        0.0,
+        24.232
+      ],
+      "rotY": -1.6001,
+      "scale": 0.961
+    }
+  ],
+  "spawn": {
+    "pos": [
+      0.0,
+      0.0,
+      34.0
+    ],
+    "lookAt": [
+      0.0,
+      3.0,
+      0.0
+    ]
+  }
+}
