@@ -1,128 +1,153 @@
-# Rencana Implementasi: Kampung Adat Sumba 3D Web Interaktif (Three.js — Ringan & HD)
-
-## 1. Overview
-Membangun aplikasi/game eksplorasi 3D berbasis web (**Three.js + TypeScript + Vite**) dari aset Blender [rumah_adat_sumba_utuh.blend](./rumah_adat_sumba/rumah_adat_sumba_utuh.blend) yang menampilkan **Perkampungan Adat Sumba (15 Rumah *Uma Mbatangu*)**, jaringan jalan tanah-batu lurus & berkelok, kubur batu megalitik, pepohonan sabana, serta interior rumah lengkap (4 pilar ukir *leli*, meja bambu huruf U, tungku bara api, bilik tidur, ruangan belakang + dek atas, dan 2 tangga bambu).
-
-Fokus utama arsitektur ini adalah mencapai **visual tajam (HD)** sekaligus **performa ringan (stabil 60 FPS di Desktop & 30–60 FPS tanpa crash memori di browser HP Android/iOS)** dengan mengikuti standar `.agents` (`threejs-game-director`, `threejs-aaa-graphics-builder`, `threejs-asset-pipeline`, `threejs-performance`, `threejs-gameplay-systems`).
-
----
-
-## 2. Project Type
-- **Tipe Proyek:** **WEB (3D WebGL2 Interactive Game — Desktop & Mobile Browser)**
-- **Primary Agents:** `project-planner` → `game-developer` + `frontend-specialist` + `performance-optimizer`
-- **Git Convention (`.agents/memory/project-conventions.md`):** Wajib membuat branch khusus `feature/kampung-sumba-threejs` sebelum menulis kode implementasi.
+# Rencana Implementasi Final: Eksplorasi WebGL 3D Kampung Adat Sumba (*Uma Mbatangu*)
+**Versi:** 2.1 (Final — Konsolidasi Revisi v2: Optimasi Mobile, Render Parsial 4-Lapis, Siklus Siang–Malam, & Standar `.agents`)  
+**Target Platform:** Web Browser (Desktop HD 60 FPS & Mobile Mid-Range 30–60 FPS)  
+**Project Type:** **WEB (3D WebGL2 Interactive Exploration Game)**  
+**Tech Stack:** Vite + TypeScript + Three.js (`^0.184` / `r186`) + `@dimforge/rapier3d-compat` (WASM) + KTX2 (Basis Universal) + Meshopt (`@gltf-transform/cli`)  
+**Konvensi Git (`.agents/memory/project-conventions.md`):** Wajib membuat branch baru `feature/kampung-sumba-threejs` sebelum menulis kode implementasi.
 
 ---
 
-## 3. Success Criteria & Anggaran Performa (Render Budgets)
-Mengacu pada standar `.agents/skills/threejs-aaa-graphics-builder/references/technical-art.md`:
+## 1. Arsitektur Render Parsial ("Kamera Parsial" — Tanpa Stutter & Tanpa Pop-In)
 
-| Metrik (Worst Active-Play View) | Target Desktop (Mode HD) | Target Mobile / HP (Mode Ringan-HD) |
-| :--- | :--- | :--- |
-| **Target FPS** | `60 FPS` (`<= 16.67 ms`) | `30–60 FPS` (`<= 16.67–33.3 ms`) |
-| **Draw Calls (`renderer.info.render.calls`)** | `<= 250` | `<= 120` |
-| **Triangles (`renderer.info.render.triangles`)** | `<= 500.000` | `<= 250.000` |
-| **VRAM Tekstur (Estimasi)** | `<= 200 MB` | `<= 96 MB` |
-| **Shadow-Casting Lights** | `1` Directional (`2048×2048`) | `1` Directional (`1024×1024`, *static/cached*) |
-| **Device Pixel Ratio (`DPR` Cap)** | `Math.min(devicePixelRatio, 2.0)` | `Math.min(devicePixelRatio, 1.5)` |
-| **Post-Processing Passes** | Maks `1` (opsional Bloom/SMAA) | `0` (murni Tone Mapping + IBL tanpa post-pass berat) |
+Untuk menjaga *loading* awal cepat dan pergerakan kamera mulus di HP maupun Laptop, **dilarang** memuat geometri polos dulu lalu men-stream tekstur saat kamera menoleh (karena memicu *GPU texture upload stutter* dan *gray pop-in*). Sebagai gantinya, digunakan **4 Lapisan Render Parsial Standar Industri**:
 
-**Kriteria Selesai Utama:**
-- [ ] Ke-15 rumah, jalan tanah-batu lurus & melingkar, kubur batu, dan bukit sabana tampil dengan tekstur serat bambu/ukiran/batu yang tajam (tidak polos).
-- [ ] Pemain (placeholder kapsul First-Person / Third-Person sebelum model orang 3D ditambahkan) dapat berjalan di jalan, naik tangga beranda, masuk ke dalam rumah, dan menaiki kedua tangga (dek belakang & loteng) tanpa menembus dinding/lantai.
-- [ ] Berjalan lancar dengan kontrol `WASD + Mouse` di Laptop/PC dan `Virtual Joystick + Touch Look` di layar HP.
-
----
-
-## 4. Strategi Arsitektur: Bagaimana Tetap **HD** Sekaligus **Ringan di HP**
-
-1. **Pemisahan Eksterior & *Proximity Interior Streaming* (Pangkas >70% Poligon)**
-   - Satu rumah penuh memiliki `~77.228` poligon (`15 rumah = ~1,16 juta` poligon jika dimuat mentah).
-   - **Solusi:** Pecah ekspor rumah dari Blender menjadi 2 file:
-     - `rumah_eksterior.glb` (~12k–16k tris: atap jerami, dinding luar, lantai panggung, tangga depan, tiang kolong) → dirender untuk **ke-15 rumah sekaligus** memakai GPU Instancing / *merged material groups*.
-     - `rumah_interior_hd.glb` (pilar ukir 3D, meja huruf U, perabot, tungku, bilik, ruangan belakang + 2 tangga) → **hanya diaktifkan (mount/visible) pada 1–2 rumah terdekat saat jarak pemain `< 22 meter`**. Saat pemain mendekat ke rumah mana pun, interior HD langsung muncul mulus.
-
-2. **Bake Tekstur Prosedural Blender → Kompresi GPU KTX2 + Meshopt**
-   - Node prosedural Blender (`Wave`, `Noise`, `Random Per Island`, `Bump`) di-*bake* lewat skrip Python Blender menjadi tekstur PBR (`BaseColor`, `Normal`, `ORM: Occlusion-Roughness-Metallic`).
-   - Kompresi via `@gltf-transform/cli`:
-     - **Geometri:** `--compress meshopt` (waktu dekompresi di CPU HP jauh lebih instan dibanding Draco).
-     - **Tekstur:** `--texture-compress ktx2` (**UASTC** untuk Normal Map ukiran kayu & serat bambu agar detail tetap tajam HD; **ETC1S** untuk warna dasar agar hemat VRAM 4x–8x di GPU HP sehingga tab browser HP tidak *force-reload*).
-     - Aktifkan **Anisotropic Filtering** (`4x` di HP, `8x` di Desktop) agar tekstur jalan tanah-batu dan lantai bambu tidak buram saat dilihat menyudut.
-
-3. **Lighting HD Hemat GPU (AgX Tone Mapping + PMREM IBL + Smart Shadow)**
-   - Gunakan `THREE.AgXToneMapping` + `RoomEnvironment` / Sky IBL ter-prefilter (`PMREMGenerator`) sehingga kilap alami kayu pilar berpelitur dan bambu tampil realistis tanpa perlu banyak lampu.
-   - Hanya **1 `DirectionalLight` (Matahari)** yang melempar bayangan (`castShadow = true`). Untuk bayangan lingkungan statis kampung, bekukan update shadow (`shadow.autoUpdate = false`) atau batasi frustum bayangan ketat di sekitar pemain (`±30 m`).
-   - Di dalam rumah yang sedang dimasuki pemain, aktifkan maksimal **2 `PointLight` hangat tanpa shadow** (bara tungku & bohlam gantung) yang dipadukan dengan *Baked Ambient Occlusion* pada tekstur.
-
-4. **Collision Proxy Ringan dengan Rapier WASM (Bukan Trimesh Visual)**
-   - Sesuai aturan `threejs-gameplay-systems`: **dilarang** memasang collider langsung pada mesh visual 77k poligon.
-   - Gunakan `@dimforge/rapier3d-compat` (*fixed timestep* `1/60s`) dengan:
-     - `Heightfield` / Trimesh sangat sederhana khusus tanah & jalan.
-     - **Compound Box/Cylinder/Ramp Proxy** (~30 collider kotak/miring per rumah dari JSON template) untuk lantai panggung, celah pintu, dinding, meja U, dek belakang (`Z=2.68m`), loteng (`Z=6.20m`), dan kedua tangga miring. Beban CPU physics tetap `< 1 ms` di HP.
-
-5. **Adaptive Quality Preset (Otomatis & Manual Toggle di UI)**
-   - Deteksi otomatis perangkat saat awal muat + tombol pengaturan cepat di layar:
-     - **Mode HD (Desktop / HP Flagship):** DPR `2.0`, Shadow `2048`, Anisotropy `8x`, jarak aktif interior `28 m`.
-     - **Mode Seimbang (Default HP):** DPR `1.5`, Shadow `1024`, Anisotropy `4x`, jarak aktif interior `20 m`.
-     - **Mode Hemat (HP Low-End):** DPR `1.0`, Shadow statis `512`, jarak aktif interior `15 m`.
+1. **Pre-load Aset Ringan Terkompresi di Awal (Eksterior + Lingkungan):**
+   - Berkat kompresi **Meshopt + KTX2**, seluruh eksterior, medan tanah, jalan, dan pohon hanya berukuran beberapa MB dan langsung siap di VRAM sejak *loading screen*, sehingga menoleh 360° bebas *lag*.
+2. **Per-Instance Frustum Culling + Dynamic LOD Packing (`LOD0` & `LOD1`) untuk 15 Rumah:**
+   - *Catatan Teknis Three.js:* `THREE.InstancedMesh` bawaan hanya mengecek 1 *bounding sphere* gabungan untuk seluruh 15 rumah dan tidak otomatis mengganti LOD per instance.
+   - **Solusi:** `VillageBuilder.ts` menyediakan *pool* `InstancedMesh` untuk **LOD0 (`< 40 m`, `12k–16k` tris)** dan **LOD1 (`>= 40 m`, `2k–4k` tris siluet ringan)**. Setiap pemain berpindah `> 0,5 m` atau memutar kamera, skrip menguji tiap *bounding sphere* dari ke-15 rumah terhadap `THREE.Frustum`:
+     - Rumah di belakang kamera → dilewati (tidak dimasukkan ke buffer matriks aktif).
+     - Rumah di depan kamera & jarak `< 40 m` → masuk ke buffer `LOD0`.
+     - Rumah di depan kamera & jarak `>= 40 m` → masuk ke buffer `LOD1`.
+3. **Proximity + Frustum Streaming Ber-Histeresis untuk Interior HD (`rumah_interior_hd.glb`):**
+   - File `rumah_interior_hd.glb` (~60k tris: 4 pilar ukir 3D, meja bambu huruf U, perabot, tungku, bilik, ruang kosong belakang + dek `Y = 2.68 m`, dan 2 tangga bambu) dimuat satu kali di memori dan di-*precompile* shadernya (`renderer.compileAsync`) agar tidak ada *lag* saat pertama kali aktif, namun disembunyikan (`visible = false`) di awal.
+   - **Aturan 2 Zona + Histeresis (Mencegah Interior Hilang Saat Menoleh di Dalam Rumah):**
+     - **Zona Dalam (`jarak ke pusat rumah < 10,5 m`):** Pemain sudah berada di beranda/dalam rumah → Interior HD **WAJIB tetap aktif penuh** ke arah mana pun kamera menoleh (360°).
+     - **Zona Mendekat (`jarak 10,5 m – 16,0 m`):** Interior diaktifkan hanya jika *bounding box* rumah masuk ke sudut pandang kamera (*frustum*).
+     - **Histeresis:** Aktif saat `< 16,0 m`, baru dinonaktifkan saat pemain menjauh `> 19,0 m` (mencegah kedip di batas jarak).
+   - **Batas Maksimal:** Maksimal **1 interior aktif** di Mobile (maksimal **2** di Desktop).
+4. **Tileable Detail untuk Medan Luas vs UV Atlas untuk Bangunan:**
+   - `terrain_kampung.glb` (rumput sabana) dan `jalan_tanah_batu` sepanjang kampung menggunakan **Tileable PBR KTX2 (`RepeatWrapping` + Anisotropy `4x–8x`)** agar kerikil jalan dan rumput tetap **tajam HD** di dekat kaki pemain tanpa membutuhkan tekstur raksasa (cukup `< 2 MB` VRAM).
+   - Bangunan rumah & properti menggunakan **Baked UV Atlas** non-overlapping.
 
 ---
 
-## 5. Tech Stack
+## 2. Anggaran Performa & Kriteria Keberhasilan (Render Budgets)
 
-| Komponen | Teknologi | Alasan Pemilihan |
-| :--- | :--- | :--- |
-| **Bundler & Bahasa** | **Vite + TypeScript** | Build cepat, *tree-shaking* optimal, tipe data aman sesuai standar `.agents`. |
-| **3D Engine** | **Three.js (`^0.184` / `r186`)** | WebGL2 matang di semua browser Android/iOS & PC, mendukung `BatchedMesh`, `KTX2Loader`, `MeshoptDecoder`, dan `AgXToneMapping`. |
-| **Physics & Karakter** | **`@dimforge/rapier3d-compat`** | Engine Rust/WASM sangat cepat dengan `KinematicCharacterController` bawaan (mendukung *auto-step* tangga & *slope limit*). |
-| **Optimasi Aset CLI** | **`@gltf-transform/cli`** | Validasi glTF, kompresi `meshopt`, dan transkoding tekstur `KTX2` / `WebP`. |
-| **UI & Diagnostik** | **HTML/CSS Overlay + `stats-gl`** | UI HUD & Virtual Joystick bebas *overdraw* WebGL; pantau FPS, draw calls, dan jumlah triangle secara langsung. |
+| Metrik (Worst Active-Play View) | Target Desktop (Mode HD) | Target Mobile (Mid-Range) | Strategi Pencapaian |
+| :--- | :--- | :--- | :--- |
+| **FPS** | `60 FPS` (`<= 16.67 ms`) | `30–60 FPS` (`<= 33.3 ms`) | Adaptive DPR (`max 1.5` di HP, `max 2.0` di PC) + Toggle Kualitas |
+| **Triangles / Frame** | `<= 450.000` | `<= 220.000` | Dynamic Per-House Frustum/LOD0/LOD1 + Maks 1 Interior di HP |
+| **Draw Calls** | `<= 120` | `<= 70` | Merge by Material + `InstancedMesh` untuk 15 rumah & vegetasi |
+| **VRAM Tekstur** | `<= 300 MB` | `<= 150 MB` | Kompresi KTX2 (UASTC untuk Normal, ETC1S untuk BaseColor/ORM) |
+| **Shadow-Casting Lights** | `1` Directional (`2048×2048`) | `1` Directional (`1024×1024`) | Frustum ketat `±28 m` + *Threshold/Texel-Snapped Update* |
+| **Post-Processing Passes** | Maks `1` (opsional) | `0` | `AgXToneMapping` + IBL tanpa post-pass berat di HP |
+| **Physics Step** | `< 1.0 ms` | `< 1.5 ms` | Rapier3D WASM (`1/60s`) dengan ~30 Compound Proxy Colliders/rumah |
 
 ---
 
-## 6. File Structure
-Aplikasi web ditempatkan terpisah dan rapi di subfolder `kampung-sumba-web/` agar aset sumber Blender di `rumah_adat_sumba/` tetap bersih:
+## 3. Struktur Folder Proyek
 
-```plaintext
+Proyek web ditempatkan di `c:\laragon\www\grafkom\kampung-sumba-3d\` agar terpisah bersih dari sumber `.blend`:
+
+```text
 c:\laragon\www\grafkom\
-├── implementasi_plan.md                 # Dokumen rencana ini
+├── implementasi_plan.md                     # Dokumen rencana final ini
 ├── rumah_adat_sumba/
-│   ├── rumah_adat_sumba_utuh.blend      # Sumber utama 15 rumah & kampung
-│   └── scripts_export/
-│       └── bake_and_export_glb.py       # Skrip Blender: bake PBR + ekspor GLB modular & layout JSON
-└── kampung-sumba-web/                   # Proyek Three.js (Vite + TypeScript)
+│   └── rumah_adat_sumba_utuh.blend          # Sumber master 15 rumah & kampung di Blender 5.2
+└── kampung-sumba-3d/
     ├── index.html
     ├── package.json
     ├── tsconfig.json
     ├── vite.config.ts
     ├── public/
-    │   └── assets/
-    │       ├── models/
-    │       │   ├── rumah_eksterior.opt.glb
-    │       │   ├── rumah_interior_hd.opt.glb
-    │       │   ├── kampung_lingkungan.opt.glb
-    │       │   └── pohon_dan_megalitik.opt.glb
-    │       └── data/
-    │           ├── village_layout.json  # Koordinat & rotasi 15 rumah, pohon, kubur batu
-    │           └── house_colliders.json # Box/ramp collision proxy 1 rumah (di-instance 15x)
+    │   ├── assets/
+    │   │   ├── models/
+    │   │   │   ├── rumah_eksterior_lod0.glb # Meshopt + KTX2 (12k-16k tris, 3-4 grup material)
+    │   │   │   ├── rumah_eksterior_lod1.glb # Meshopt + KTX2 (2k-4k tris, siluet jauh)
+    │   │   │   ├── rumah_interior_hd.glb    # Meshopt + KTX2 (streaming per jarak & frustum)
+    │   │   │   ├── environment_props.glb    # Kubur batu, tembok batu, pohon, lontar, lentera
+    │   │   │   └── terrain_kampung.glb      # Medan sabana + jaringan jalan tanah-batu & setapak
+    │   │   └── data/
+    │   │       ├── village_layout.json      # Koordinat Y-up Three.js untuk 15 rumah, pohon, lampu
+    │   │       └── rumah_colliders.json     # Proxy colliders (box/cylinder/ramp) ruang Y-up
+    │   └── libs/
+    │       └── basis/                       # Salinan dari node_modules/three/.../libs/basis/
+    │           ├── basis_transcoder.js
+    │           └── basis_transcoder.wasm
+    ├── scripts/
+    │   ├── blender/
+    │   │   └── bake_and_export_glb.py       # Otomatisasi UV, Bake PBR, LOD1, & konversi koordinat Y-up
+    │   └── optimize_assets.mjs              # Pipeline gltf-transform (meshopt + ktx2 UASTC/ETC1S)
     └── src/
-        ├── main.ts                      # Entrypoint & inisialisasi aplikasi
+        ├── main.ts                          # Entrypoint aplikasi & orkestrasi loading
         ├── core/
-        │   ├── Engine.ts                # WebGLRenderer, DPR, AgX, Shadow, Loop Fixed-Timestep
-        │   ├── AssetManager.ts          # LoadingManager, GLTFLoader + Meshopt + KTX2Loader
-        │   └── QualityManager.ts        # Preset HD / Seimbang / Hemat & profil perangkat
-        ├── systems/
-        │   ├── PhysicsSystem.ts         # Rapier World, terrain & 15x house proxy colliders
-        │   ├── InputSystem.ts           # Abstraksi aksi: Keyboard+Mouse (PC) & Touch Joystick (HP)
-        │   └── InteriorStreamSystem.ts  # Aktivasi dinamis interior HD berdasarkan jarak pemain
-        ├── entities/
-        │   ├── PlayerController.ts      # Kinematic capsule, gravitasi, naik tangga, kamera FP/TP
-        │   └── VillageWorld.ts          # Perakitan tanah, jalan, 15 rumah instanced, lampu dalam
+        │   ├── Engine.ts                    # WebGLRenderer (AgX), Scene, Camera, Adaptive DPR, Loop
+        │   ├── AssetManager.ts              # LoadingManager, GLTFLoader + Meshopt + KTX2Loader
+        │   ├── QualityManager.ts            # Preset Kualitas (HD / Seimbang / Hemat)
+        │   └── DayNightSystem.ts            # Siklus Siang-Malam, Sky Dome, IBL, & Smart Shadow
+        ├── world/
+        │   ├── VillageBuilder.ts            # Dynamic InstancedMesh (LOD0/LOD1) & Interior Streaming
+        │   └── PhysicsWorld.ts              # Rapier3D WASM, Trimesh tanah/jalan & 15x House Proxies
+        ├── player/
+        │   ├── InputSystem.ts               # Keyboard/Mouse + Virtual Joystick HP + Aksi 'interact'
+        │   └── PlayerController.ts          # Kinematic First-Person Controller (beranda, dek, loteng)
         └── ui/
-            ├── LoadingScreen.ts         # Progress bar pemuatan aset
-            ├── TouchControls.ts         # Virtual joystick kiri & area sentuh kamera kanan (HP)
-            └── HudOverlay.ts            # Toggle kualitas (HD/Ringan), tombol kamera, & info FPS
+            └── HUD.ts                       # Loading screen, Slider/Preset Siang-Malam, Kualitas, FPS
 ```
+
+---
+
+## 4. Pipeline Aset & Konversi Koordinat Blender → Three.js (Task T1 & T2)
+
+Skrip `scripts/blender/bake_and_export_glb.py` wajib menangani 5 syarat teknis berikut:
+1. **UV Unwrap & Tileable Separation:**
+   - Objek bangunan/properti dengan shader prosedural (`Wave`, `Noise`, `Random Per Island`, `Bump`) di-*unwrap* non-overlapping (`Smart UV Project`, *island margin* `>= 0.005`).
+   - Medan tanah (`Tanah_Rumput`) dan pita jalan (`Jalan_Utama_Melingkar`, `Jalan_Masuk_Selatan`, `Setapak_*`) mempertahankan UV *tiling/ribbon* dan memakai tekstur PBR *tileable* (`512–1024px`) agar detail dekat tetap tajam HD.
+2. **Bake Margin Aman:** Set *Bake Margin* minimal `8–16 px` untuk mencegah garis jahitan gelap (*seam bleeding*) saat tekstur di-mipmap di kejauhan dan dikompresi ke KTX2.
+3. **Merge by Material & Pembuatan LOD1 (`InstancedMesh` Ready):**
+   - Gabungkan `rumah_eksterior_lod0.glb` berdasarkan kelompok material utama (3–5 grup: atap jerami, dinding/lantai bambu, rangka/kolong kayu) sehingga 15 rumah hanya membutuhkan **3–5 draw calls**.
+   - Hasilkan `rumah_eksterior_lod1.glb` (`Decimate` rasio `0.20–0.25`, tanpa rumbai jerami halus & tiang kecil dalam) untuk rumah berjarak `>= 40 m`.
+4. **Konversi Eksplisit Koordinat `Z-up` (Blender) → `Y-up` (Three.js/Rapier):**
+   - `GLTFLoader` otomatis memetakan mesh ke `Y-up`. Oleh karena itu, `village_layout.json` dan `rumah_colliders.json` **wajib diekspor langsung dalam koordinat Three.js `Y-up`**:
+     - `position: [x_blender, z_blender, -y_blender]`
+     - `rotationY: rot_z_blender`
+   - Ini menjamin ke-15 instance rumah, pohon, lampu jalan, dan *collider* tangga presisi 1:1 tanpa miring 90°.
+5. **Kompresi CLI (`@gltf-transform/cli`):**
+   - Geometri: `meshopt` (instan di-decode CPU HP).
+   - Tekstur: `KTX2` — **UASTC** untuk *Normal Map* (menjaga ketajaman ukiran kayu & serat bambu) dan **ETC1S** untuk *BaseColor / ORM* (hemat VRAM drastis di Android/iOS).
+
+---
+
+## 5. Sistem Pencahayaan & Transisi Siang–Malam (`DayNightSystem.ts`)
+
+### 5.1. Siklus Waktu (`timeOfDay`: `0.0` – `24.0`)
+- **Pagi (`06:00 – 09:00`):** Matahari rendah dari timur, cahaya keemasan hangat (`#ffb36b`), kabut pagi lembut.
+- **Siang (`10:00 – 15:00`):** Matahari tinggi, putih hangat tropis (`#fff8eb`), langit biru cerah Sumba.
+- **Sore / Senja (`16:30 – 18:30`):** Matahari condong ke barat, jingga kemerahan (`#ff6e3a`), bayangan panjang dramatis.
+- **Malam (`19:00 – 05:00`):** Cahaya bulan kebiruan redup (`#4a6fa5`), `scene.environmentIntensity` turun ke `0.15–0.25`, kubah langit gelap berbintang, serta material **lentera bambu jalan (`Lentera_Jalan_Kampung`)** otomatis menaikkan `emissiveIntensity` hangat sehingga jalan melingkar kampung tampak hidup di malam hari **tanpa menambah lampu real-time**.
+
+### 5.2. Optimasi Anti-Lag & Anti-Stutter Siang–Malam
+1. **Procedural Sky + Cached PMREM IBL (Tanpa Generate PMREM per Frame):**
+   - Gunakan `THREE.Sky` ringan (atau kubah gradasi langit/bintang) + 1 tekstur IBL ter-prefilter di *loading screen*, lalu interpolasi halus (`lerp`) warna `HemisphereLight`, warna `FogExp2`, dan `scene.environmentIntensity` sesuai jam.
+2. **Pre-Allocated Interior `PointLight` (Nol Shader Recompile Stutter):**
+   - Pasang **2 `PointLight`** (tanpa shadow: 1 untuk bara tungku ber-efek *flicker* lembut, 1 untuk bohlam gantung) secara permanen ke `scene` sejak awal (`renderer.compileAsync` saat *loading*).
+   - Ketika pemain di luar di siang hari, set `intensity = 0` (jangan pernah `scene.remove()`). Ketika pemain mendekati/masuk rumah atau hari mulai malam, pindahkan `.position` kedua lampu ke koordinat tungku & bohlam rumah terdekat dan naikkan intensitasnya secara halus.
+3. **Texel-Snapped Smart Shadow Update:**
+   - Frustum bayangan `DirectionalLight` mengikuti pemain secara ketat (`±28 m`).
+   - `dirLight.shadow.autoUpdate = false`; nyalakan `needsUpdate = true` **hanya jika** pemain bergeser `> 1,5 m` **atau** sudut matahari/bulan berubah `> 1°`, disertai *texel snapping* agar bayangan atap menara tidak bergetar.
+
+---
+
+## 6. Fisika, Navigasi Bertingkat & Kesiapan Misi/Multiplayer
+
+1. **Fokus First-Person Controller (FPS) dengan Rapier `KinematicCharacterController`:**
+   - Menghindari bug kamera menembus atap/dinding sempit saat menaiki **tangga beranda (`Y = 0 → 1.0 m`)**, **tangga ruang belakang (`Y = 1.0 → 2.68 m`)**, maupun **tangga loteng utama (`Y = 1.0 → 6.20 m`)**.
+   - Menggunakan `enableAutostep` & `maxSlopeClimbAngle` (~75° pada collider ramp tangga khusus atau sistem *ladder climb zone* halus saat menyentuh tangga loteng curam `72,7°` agar naik/turun loteng mulus dan natural!).
+2. **Dual Input + Hook `interact` Siap Pakai:**
+   - **Desktop:** `WASD` jalan, `Shift` lari, `Space` lompat, `PointerLock` mouse untuk menoleh, `E` untuk aksi `interact`.
+   - **Mobile (HP):** Virtual Joystick responsif di kiri + area geser kamera di kanan + tombol aksi tap ukuran `>= 48×48 px` (sesuai pedoman aksesibilitas sentuh `.agents`).
+   - Raycaster interaksi jarak dekat (`<= 3,0 m`) disiapkan modular agar fitur **Misi / Pop-up Edukasi Budaya / Multiplayer** tinggal dipasang di fase lanjutan.
 
 ---
 
@@ -130,41 +155,40 @@ c:\laragon\www\grafkom\
 
 ```mermaid
 flowchart TD
-    T0["T0: Buat Git Branch"] --> T1["T1: Skrip Bake PBR & Ekspor Modular Blender"]
-    T1 --> T2["T2: Kompresi KTX2 & Meshopt (gltf-transform)"]
-    T0 --> T3["T3: Scaffold Proyek Vite + TS + Three.js"]
-    T2 --> T4["T4: Asset Loader, Instancing 15 Rumah & Lighting HD"]
+    T0["T0: Git Branch (feature/kampung-sumba-threejs)"] --> T1["T1: Skrip Blender Bake PBR, LOD0/LOD1, Interior & JSON Y-up"]
+    T1 --> T2["T2: Kompresi gltf-transform (Meshopt + KTX2 UASTC/ETC1S)"]
+    T0 --> T3["T3: Scaffold Vite + TS + Engine (AgX) + Basis Transcoder"]
+    T2 --> T4["T4: VillageBuilder (Per-House Frustum/LOD Instancing & Interior Streaming)"]
     T3 --> T4
-    T4 --> T5["T5: Proximity Interior Streaming & Quality Scaler"]
-    T4 --> T6["T6: Rapier Physics, Proxy Colliders & Naik Tangga"]
-    T6 --> T7["T7: Kontrol PC (WASD+Mouse) & HP (Virtual Joystick) + HUD"]
-    T5 --> T8["Phase X: Verifikasi Performa, Build & Audit"]
-    T7 --> T8
+    T4 --> T5["T5: DayNightSystem (Sky, Smart Shadow, Permanent PointLights & Lentera Malam)"]
+    T4 --> T6["T6: PhysicsWorld (Rapier3D Proxies) & PlayerController (Jalan + Naik 2 Tangga)"]
+    T5 --> T7["T7: Input Dual-Device (PC + Mobile Joystick) & HUD (Slider Waktu + Quality)"]
+    T6 --> T7
+    T7 --> T8["Phase X: Audit Performa, Build & Validasi Skrip .agents"]
 ```
 
-### Daftar Tugas Terstruktur
+### Rincian Tugas & Kriteria Verifikasi
 
-| ID | Tugas | Agent & Skills | Dependensi | INPUT → OUTPUT → VERIFY |
+| ID | Tugas | Agent & Skills (`.agents`) | Dependensi | INPUT → OUTPUT → VERIFY |
 | :--- | :--- | :--- | :--- | :--- |
-| **T0** | **Inisialisasi Git Branch** (`feature/kampung-sumba-threejs`) | `devops-engineer` (`clean-code`) | - | **IN:** Repo `main` bersih<br>**OUT:** Branch `feature/kampung-sumba-threejs`<br>**VERIFY:** `git branch --show-current` menampilkan branch baru. |
-| **T1** | **Bake Tekstur Prosedural & Ekspor Modular dari Blender** | `game-developer` (`threejs-aaa-graphics-builder`) | T0 | **IN:** `rumah_adat_sumba_utuh.blend`<br>**OUT:** Raw `.glb` (`rumah_eksterior`, `rumah_interior_hd`, `kampung_lingkungan`, `pohon_dan_megalitik`) + `village_layout.json` & `house_colliders.json`<br>**VERIFY:** File `.glb` & `.json` terbentuk tanpa error di Blender 5.2; tekstur ter-*bake* tidak hitam/polos. |
-| **T2** | **Optimasi & Kompresi Aset Web/Mobile (`gltf-transform`)** | `performance-optimizer` (`threejs-asset-pipeline`) | T1 | **IN:** Raw `.glb` dari T1<br>**OUT:** File `*.opt.glb` terkompresi (`meshopt` + `ktx2`/`webp` maks `1024–2048px`)<br>**VERIFY:** `npx @gltf-transform/cli validate` lulus (0 error) & `inspect` menunjukkan ukuran aset turun signifikan. |
-| **T3** | **Scaffold Proyek `kampung-sumba-web` (Vite + TS + Three.js + Rapier)** | `frontend-specialist` (`threejs-gameplay-systems`, `clean-code`) | T0 | **IN:** Konfigurasi stack<br>**OUT:** Struktur folder `kampung-sumba-web/`, `Engine.ts`, `QualityManager.ts`, `LoadingScreen.ts`<br>**VERIFY:** `npm install && npx tsc --noEmit` sukses tanpa error tipe. |
-| **T4** | **Pemuatan Dunia Kampung, Instancing 15 Rumah & Pencahayaan HD** | `game-developer` (`threejs-loaders`, `threejs-performance`) | T2, T3 | **IN:** `*.opt.glb` + `village_layout.json`<br>**OUT:** `AssetManager.ts` & `VillageWorld.ts` dengan AgX tone mapping, Sky/IBL, shadow matahari, & 15 rumah terpasang<br>**VERIFY:** Buka `npm run dev`, ke-15 rumah & jalan tanah-batu tampil HD dengan `draw calls <= 150` di sudut pandang kampung. |
-| **T5** | **Sistem *Proximity Interior Streaming* & Preset Kualitas (HD/Ringan)** | `performance-optimizer` (`threejs-performance`) | T4 | **IN:** `rumah_interior_hd.opt.glb` & posisi kamera/pemain<br>**OUT:** `InteriorStreamSystem.ts` + switch kualitas `HD / Seimbang / Hemat`<br>**VERIFY:** Interior HD otomatis aktif saat jarak `< 22 m` ke rumah mana pun & nonaktif saat menjauh; triangle aktif di HP `< 250k`. |
-| **T6** | **Physics Rapier, Collision Proxy 15 Rumah & Mekanika Naik Tangga** | `game-developer` (`threejs-gameplay-systems`, `game-development`) | T4 | **IN:** `house_colliders.json` + tinggi kontur tanah<br>**OUT:** `PhysicsSystem.ts` & `PlayerController.ts` (kapsul kinematik, gravitasi, *step-offset* beranda, ramp tangga dek belakang & loteng)<br>**VERIFY:** Pemain bisa berjalan di jalan berkelok, masuk pintu, tidak tembus dinding/meja U, dan bisa menaiki kedua tangga sampai ke loteng. |
-| **T7** | **Abstraksi Input Dual-Device (PC & Layar Sentuh HP) + HUD** | `frontend-specialist` (`threejs-game-ui-designer`, `mobile-design`) | T6 | **IN:** Aksi gerakan (`move`, `look`, `jump`, `sprint`)<br>**OUT:** `InputSystem.ts`, `TouchControls.ts` (Virtual Joystick & area geser kamera ukuran sentuh `>= 48px`), `HudOverlay.ts`<br>**VERIFY:** Uji di mode Desktop (`WASD` + PointerLock) & mode emulasi Mobile Touch Chrome DevTools (joystick & rotasi layar responsif). |
+| **T0** | **Buat Git Branch Khusus** | `devops-engineer` (`clean-code`) | - | **IN:** Branch `main`<br>**OUT:** Branch `feature/kampung-sumba-threejs`<br>**VERIFY:** `git branch --show-current` = `feature/kampung-sumba-threejs`. |
+| **T1** | **Skrip Blender Bake UV, Merge Material, LOD1 & JSON `Y-up`** | `game-developer` (`threejs-aaa-graphics-builder`) | T0 | **IN:** `rumah_adat_sumba_utuh.blend`<br>**OUT:** Raw GLB (`lod0`, `lod1`, `interior_hd`, `props`, `terrain`) + `village_layout.json` & `rumah_colliders.json` (`Y-up`)<br>**VERIFY:** Semua GLB & JSON terekspor bersih dari Blender 5.2 tanpa *seam* hitam atau rotasi terbalik. |
+| **T2** | **Kompresi CLI `Meshopt` + `KTX2` (`UASTC`/`ETC1S`)** | `performance-optimizer` (`threejs-asset-pipeline`) | T1 | **IN:** Raw GLB dari T1<br>**OUT:** Aset teroptimasi di `public/assets/models/` + salinan `/libs/basis/`<br>**VERIFY:** `npx @gltf-transform/cli validate` lulus (0 error) & `inspect` membuktikan kompresi aktif. |
+| **T3** | **Setup `kampung-sumba-3d`, `Engine.ts`, `QualityManager` & `AssetManager`** | `frontend-specialist` (`threejs-loaders`, `clean-code`) | T0 | **IN:** Vite + TS + Three.js + Rapier<br>**OUT:** Core engine (AgX, Adaptive DPR, `KTX2Loader` + `MeshoptDecoder`, `LoadingScreen`)<br>**VERIFY:** `npm install && npx tsc --noEmit` lulus 0 error. |
+| **T4** | **`VillageBuilder`: Dynamic `InstancedMesh` (LOD0/LOD1) & Interior Streaming** | `game-developer` (`threejs-performance`) | T2, T3 | **IN:** Aset `.glb` + `village_layout.json`<br>**OUT:** 15 rumah instanced ber-culling + streaming interior ber-histeresis (aman 360° saat di dalam rumah)<br>**VERIFY:** Draw calls eksterior kampung `<= 70` di mode Mobile; interior muncul mulus tanpa *stutter* saat masuk rumah. |
+| **T5** | **`DayNightSystem`: Siklus 24 Jam, Smart Shadow & Lentera Malam** | `game-developer` (`threejs-aaa-graphics-builder`) | T4 | **IN:** Scene & `QualityManager`<br>**OUT:** Interpolasi Pagi/Siang/Senja/Malam, *texel-snapped shadow*, 2 `PointLight` permanen, & lentera jalan menyala malam<br>**VERIFY:** Geser waktu 00:00–24:00 berjalan mulus 60 FPS tanpa kompilasi ulang shader (*zero frame spike*). |
+| **T6** | **`PhysicsWorld` (Rapier) & `PlayerController` (Tangga Beranda, Dek & Loteng)** | `game-developer` (`threejs-gameplay-systems`, `game-development`) | T4 | **IN:** `rumah_colliders.json` + mesh tanah/jalan<br>**OUT:** Collider 15 rumah + pergerakan FPS + zona panjat tangga loteng (`72,7°`) & dek belakang (`2,68 m`)<br>**VERIFY:** Pemain bisa berjalan di jalan lurus/belok, masuk ke semua 15 rumah, tidak tembus meja U/dinding, dan naik mulus ke dek belakang maupun loteng. |
+| **T7** | **`InputSystem` (PC + Mobile Joystick) & `HUD.ts` (Waktu, Kualitas, FPS)** | `frontend-specialist` (`threejs-game-ui-designer`, `mobile-design`) | T5, T6 | **IN:** State pemain, waktu, & kualitas<br>**OUT:** Kontrol `WASD+Mouse` & `Virtual Joystick+Touch Look` (`>= 48px`), tombol Pagi/Siang/Sore/Malam + Auto-Cycle, toggle `HD / Hemat`, & aksi `interact`<br>**VERIFY:** Responsif di layar Desktop maupun emulasi Mobile Touch DevTools tanpa memblokir kanvas. |
 
 ---
 
 ## 8. Phase X: Final Verification Checklist (Wajib Sebelum Selesai)
-- [ ] **Type & Lint Check:** `npx tsc --noEmit` di `kampung-sumba-web` lulus 0 error.
-- [ ] **Production Build:** `npm run build` menghasilkan bundle bersih tanpa error.
-- [ ] **glTF Validation:** Semua `.opt.glb` lulus `npx @gltf-transform/cli validate`.
-- [ ] **Render Budget Audit (`renderer.info`):**
-  - Desktop HD: Draw calls `<= 250`, Triangles `<= 500k`, 60 FPS stabil.
-  - Mobile Emulation: Draw calls `<= 120`, Triangles `<= 250k`, DPR terbatasi `<= 1.5`.
+- [ ] **Type & Build Check:** `npx tsc --noEmit && npm run build` di `kampung-sumba-3d` sukses 0 error.
+- [ ] **glTF Integrity:** Seluruh `.glb` lulus `npx @gltf-transform/cli validate`.
+- [ ] **Render & Memory Audit (`renderer.info`):**
+  - Desktop HD: Draw calls `<= 120`, Triangles `<= 450k`, 60 FPS stabil.
+  - Mobile Mode: Draw calls `<= 70`, Triangles `<= 220k`, DPR `<= 1.5`, maks 1 interior aktif.
 - [ ] **Audit Skrip `.agents`:**
-  - `python .agents/skills/vulnerability-scanner/scripts/security_scan.py kampung-sumba-web`
-  - `python .agents/skills/frontend-design/scripts/ux_audit.py kampung-sumba-web`
-- [ ] **Uji Fungsional Browser (Desktop & Mobile Viewport):** Jalan di jalan lurus & belok, masuk ke `Rumah_01` maupun rumah duplikat lain, cek meja huruf U, naik ke dek ruang belakang (`Z=2.68m`) dan loteng utama (`Z=6.20m`).
+  - `python .agents/skills/vulnerability-scanner/scripts/security_scan.py kampung-sumba-3d`
+  - `python .agents/skills/frontend-design/scripts/ux_audit.py kampung-sumba-3d`
+- [ ] **Hands-on Playtest (Siang & Malam, PC & Mobile):** Uji jalan keliling 15 rumah, transisi Pagi/Siang/Sore/Malam, nyala lentera jalan & api tungku malam hari, serta naik ke dek ruang belakang dan loteng.
