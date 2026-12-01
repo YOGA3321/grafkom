@@ -1,0 +1,386 @@
+{
+  "schemaVersion": 1,
+  "runId": "20261201-071804-859",
+  "strategy": "merge",
+  "toolkitVersion": "2026.8.31",
+  "createdAt": "2026-12-01T07:18:05.664Z",
+  "backupDir": "C:\\laragon\\www\\grafkom\\.ag-kit-backups\\20261201-071804-859",
+  "summary": {
+    "actions": 0,
+    "conflicts": 0,
+    "preserved": 92,
+    "unchanged": 221
+  },
+  "actions": [],
+  "conflicts": [],
+  "preserved": [
+    {
+      "file": "skills/itch-publish/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/itch-publish/references/butler-ci.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-3d-generator/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-3d-generator/agents/openai.yaml",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-3d-generator/references/api-notes.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-3d-generator/references/image-generator-workflows.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-3d-generator/references/threejs-integration.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-3d-generator/scripts/threejs_3d_asset.py",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-graphics-builder/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-graphics-builder/agents/openai.yaml",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-graphics-builder/assets/scorecard-anchors/scene-1.jpg",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-graphics-builder/assets/scorecard-anchors/scene-2.jpg",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-graphics-builder/assets/scorecard-anchors/scene-3.jpg",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-graphics-builder/references/authoring-recipes.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-graphics-builder/references/shader-cookbook.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-graphics-builder/references/technical-art.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-graphics-builder/references/visual-scorecard.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/agents/openai.yaml",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/assets/vfx-kit/ImpactPostPass.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/assets/vfx-kit/ProceduralVfxTextures.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/assets/vfx-kit/VfxGeometry.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/assets/vfx-kit/VfxShaders.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/assets/vfx-kit/VfxTimeline.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/assets/vfx-kit/index.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/references/vfx-architecture.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/references/vfx-geometry-and-motion.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-aaa-vfx-builder/references/vfx-shaders-and-textures.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-asset-pipeline/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-audio-generator/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-audio-generator/agents/openai.yaml",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-audio-generator/references/audio-workflows.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-audio-generator/scripts/threejs_audio_asset.py",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-debug-profiler/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-debug-profiler/agents/openai.yaml",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-debug-profiler/references/debug-playbook.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-game-director/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-game-director/agents/openai.yaml",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-game-director/references/asset-recovery.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-game-director/references/evidence-manifest.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-game-director/references/workflow-evaluations.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-game-director/scripts/check_evidence.py",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-game-director/scripts/probe_asset_credentials.sh",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-game-ui-designer/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-game-ui-designer/agents/openai.yaml",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-game-ui-designer/references/ui-patterns.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/agents/openai.yaml",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/.gitignore",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/index.html",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/package-lock.json",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/package.json",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/playwright.config.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/scripts/inspect-threejs-canvas.mjs",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/core/InputController.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/core/Loop.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/core/Renderer.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/entities/Pickup.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/entities/Player.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/game/Game.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/main.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/styles.css",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/systems/AudioSystem.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/systems/CameraRig.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/systems/CollisionSystem.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/systems/DebugTools.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/systems/Hud.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/utils/dispose.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/utils/random.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/src/vite-env.d.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/tests/bot-playtest.template.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/tests/visual-regression.template.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/tests/visual.spec.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/tsconfig.json",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/assets/threejs-vite-game/vite.config.ts",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/references/game-feel.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/references/genre-design.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/references/physics-engine-selection.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-gameplay-systems/scripts/create_threejs_game.py",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-image-generator/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-image-generator/agents/openai.yaml",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-image-generator/scripts/generate_image.py",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-loaders/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-performance/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-postprocessing/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-qa-release/SKILL.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-qa-release/agents/openai.yaml",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-qa-release/references/playtest-bot.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-qa-release/references/release-checks.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-qa-release/references/visual-test-harness.md",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-qa-release/scripts/inspect-threejs-canvas.mjs",
+      "reason": "user-owned file"
+    },
+    {
+      "file": "skills/threejs-shaders/SKILL.md",
+      "reason": "user-owned file"
+    }
+  ]
+}
