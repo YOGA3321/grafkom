@@ -37,18 +37,18 @@ os.makedirs(OUT_DATA, exist_ok=True)
 
 # ---------------------------------------------------------------- palette
 PALETTE = [
-    (("jerami", "alang"), (0.62, 0.52, 0.31)),
-    (("bambu", "rotan"), (0.55, 0.40, 0.22)),
-    (("kayu",), (0.30, 0.19, 0.11)),
-    (("batu", "megalit", "kapur"), (0.46, 0.44, 0.39)),
-    (("tanah", "rumput", "sabana"), (0.34, 0.36, 0.18)),
-    (("jalan", "setapak"), (0.40, 0.34, 0.24)),
-    (("daun", "pohon"), (0.22, 0.33, 0.13)),
-    (("kain", "tenun", "ikat"), (0.35, 0.20, 0.24)),
-    (("kaca",), (0.15, 0.25, 0.18)),
-    (("bara", "api", "lentera", "bohlam"), (1.0, 0.55, 0.18)),
-    (("abu", "jelaga"), (0.10, 0.09, 0.08)),
-    (("enamel", "putih"), (0.82, 0.82, 0.78)),
+    (("jerami", "alang"), (0.50, 0.38, 0.18)),
+    (("bambu", "rotan"), (0.42, 0.29, 0.13)),
+    (("kayu",), (0.22, 0.13, 0.06)),
+    (("jalan", "setapak"), (0.30, 0.24, 0.15)),
+    (("batu", "megalit", "kapur"), (0.34, 0.32, 0.27)),
+    (("tanah", "rumput", "sabana"), (0.26, 0.29, 0.11)),
+    (("daun", "pohon"), (0.14, 0.24, 0.07)),
+    (("kain", "tenun", "ikat"), (0.30, 0.14, 0.18)),
+    (("kaca",), (0.12, 0.22, 0.15)),
+    (("bara", "api", "lentera", "bohlam"), (1.0, 0.48, 0.12)),
+    (("abu", "jelaga"), (0.07, 0.06, 0.05)),
+    (("enamel", "putih"), (0.78, 0.77, 0.72)),
 ]
 
 
@@ -202,7 +202,7 @@ def bake_vertex_colors(obj):
             grad = 0.88 + 0.12 * min(1.0, max(0.0, p.z / 3.0))
             f = (0.86 + 0.22 * (n * 0.5 + 0.5)) * grad
             cache[vi] = f
-        shade = (0.72 + 0.28 * a) * f
+        shade = (0.60 + 0.40 * a) * f
         col.data[i].color = (c[0] * shade, c[1] * shade, c[2] * shade, 1.0)
 
     mesh.color_attributes.remove(ao)
@@ -307,7 +307,8 @@ groups = {
     "environment_props": ["14_Detail_Kampung"],
     "pohon_depan": ["10_Pohon_Depan"],
     "pohon_belakang": ["11_Pohon_Belakang"],
-    "terrain_kampung": ["12_Tanah", "13_Jalan_Kampung"],
+    "terrain_kampung": ["12_Tanah"],
+    "jalan_kampung": ["13_Jalan_Kampung"],
 }
 
 # Lantern dipisah supaya bisa emissive malam
@@ -327,6 +328,10 @@ for name, colls in groups.items():
         continue
     print(f"[{name}] objek={len(objs)}")
     joined = duplicate_join(objs, name)
+    if name == "jalan_kampung":
+        # angkat jalan 8 cm di atas terrain agar tidak z-fighting / terkubur
+        for v in joined.data.vertices:
+            v.co.z += 0.08
     lod1 = None
     if name == "rumah_eksterior_lod0":
         decimate(joined, 0.42)
