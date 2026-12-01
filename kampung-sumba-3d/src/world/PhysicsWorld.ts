@@ -234,7 +234,23 @@ export class PhysicsWorld {
       }
 
       if (loft) {
-        this.addBox(body, loft.center, loft.half, 0.9);
+        // lubang hatch di atas tangga loteng (x>0.8, z -1.05..0.1)
+        const y = loft.center.y;
+        const hy = loft.half.y;
+        const slab = (xmin: number, xmax: number, zmin: number, zmax: number): void => {
+          if (xmax - xmin < 0.05 || zmax - zmin < 0.05) return;
+          const b = boxFrom(
+            new THREE.Vector3(xmin, y - hy, zmin),
+            new THREE.Vector3(xmax, y + hy, zmax),
+          );
+          this.addBox(body, b.center, b.half, 0.9);
+        };
+        const holeX = 0.8;
+        const holeZ0 = -1.05;
+        const holeZ1 = 0.1;
+        slab(loft.min.x, holeX, loft.min.z, loft.max.z);
+        slab(holeX, loft.max.x, loft.min.z, holeZ0);
+        slab(holeX, loft.max.x, holeZ1, loft.max.z);
       }
 
       if (ladder) {

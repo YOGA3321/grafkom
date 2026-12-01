@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { InputSystem } from "./InputSystem";
-import type { PhysicsWorld } from "../world/PhysicsWorld";
+import type { LadderZone, PhysicsWorld } from "../world/PhysicsWorld";
 import type { VillageLayout } from "../types";
 
 /** First-person kinematic controller: jalan, lari, lompat, tangga, dan panjat loteng. */
@@ -17,6 +17,7 @@ export class PlayerController {
   private readonly physics: PhysicsWorld;
   private readonly spawn: THREE.Vector3;
   private readonly velocity = new THREE.Vector3();
+  private climbZone: LadderZone | null = null;
 
   constructor(camera: THREE.PerspectiveCamera, input: InputSystem, physics: PhysicsWorld, layout: VillageLayout) {
     this.camera = camera;
@@ -62,8 +63,19 @@ export class PlayerController {
     const rightZ = -Math.sin(this.yaw);
 
     const ladder = this.physics.ladderAt(this.feet);
+    // masuk mode panjat saat menekan maju di zona tangga loteng
+    if (ladder && move.y > 0.2) this.climbZone = ladder;
+    if (this.climbZone) {
+      const z = this.climbZone;
+      const atTop = this.feet.y >= z.max.y - 0.15;
+      const atBottom = this.feet.y <= z.min.y + 0.05;
+      if ((atTop && move.y > 0.2) || (atBottom && move.y < -0.2) || Math.abs(move.y) < 0.12) {
+        this.climbZone = null;
+      }
+    }
+
     const baseSpeed = this.input.sprint ? 6.1 : 3.45;
-    const speed = ladder ? 2.15 : baseSpeed;
+    const speed = this.climbZone ? 0 : baseSpeed;
 
     const wishX = (forwardX * move.y + rightX * move.x) * speed;
     const wishZ = (forwardZ * move.y + rightZ * move.x) * speed;
@@ -72,8 +84,8 @@ export class PlayerController {
     this.velocity.x += (wishX - this.velocity.x) * Math.min(1, accel * dt);
     this.velocity.z += (wishZ - this.velocity.z) * Math.min(1, accel * dt);
 
-    if (ladder && Math.abs(move.y) > 0.15) {
-      this.vy = move.y * 2.6;
+    if (this.climbZone) {
+      this.vy = move.y * 2.4;
     } else {
       this.vy -= 22 * dt;
       if (this.input.takeJump() && this.grounded) this.vy = 6.4;
