@@ -208,8 +208,8 @@ export class PhysicsWorld {
         this.addRamp(
           body,
           front.half.x * 2,
-          front.max.z + 0.45,
-          front.min.y - 0.28,
+          front.max.z + 0.9,
+          front.min.y - 0.45,
           topZ,
           topY,
           front.center.x,

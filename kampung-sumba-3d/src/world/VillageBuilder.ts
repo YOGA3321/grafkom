@@ -266,6 +266,55 @@ export class VillageBuilder {
       }
     });
     this.group.add(this.interior);
+
+    this.buildHouseSteps(bundle);
+  }
+
+  /**
+   * Pijakan tangga depan: model rumah hanya punya balok miring tanpa anak
+   * tangga yang terbaca, sementara collider-nya ramp. Board kayu ini ditempel
+   * tepat di bidang ramp (tiap papan menyentuh permukaan collider di titik
+   * tengahnya) supaya kaki pemain tidak tampak melayang.
+   */
+  private buildHouseSteps(bundle: AssetBundle): void {
+    const fs = bundle.colliders.parts.front_stairs;
+    if (!fs) return;
+    // samakan dengan ramp collider di PhysicsWorld (mulai 0.9 m di luar,
+    // 0.45 m di bawah tanah) supaya pijakan menempel persis di bidang fisik
+    const zBottom = -fs.min[1] + 0.9;
+    const zTop = -fs.max[1];
+    const yTop = bundle.colliders.parts.floor?.max[2] ?? 1.0;
+    const yBottom = fs.min[2] - 0.45;
+    const houses = bundle.layout.houses;
+    const N = 7;
+    const width = 2.4;
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 0.92, metalness: 0 });
+    const inst = new THREE.InstancedMesh(geo, mat, houses.length * N);
+    const m = new THREE.Matrix4();
+    const s = new THREE.Vector3();
+    const p = new THREE.Vector3();
+    const run = zBottom - zTop;
+    const rise = yTop - yBottom;
+    let k = 0;
+    for (const house of houses) {
+      const rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), house.rotY);
+      for (let i = 0; i < N; i++) {
+        const t = (i + 0.5) / N;
+        const y = yBottom + rise * t;
+        const z = zBottom - run * t;
+        p.set(fs.min[0] + (fs.max[0] - fs.min[0]) / 2, y - 0.13, z).applyQuaternion(rot);
+        p.add(new THREE.Vector3(house.pos[0], house.pos[1], house.pos[2]));
+        s.set(width, 0.3, (run / N) * 0.92);
+        inst.setMatrixAt(k++, m.compose(p, rot, s));
+      }
+    }
+    inst.count = k;
+    inst.instanceMatrix.needsUpdate = true;
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    this.group.add(inst);
   }
 
   /** Glow aditif di tiap titik lentera supaya nyala malam terbaca tanpa bloom pass. */
