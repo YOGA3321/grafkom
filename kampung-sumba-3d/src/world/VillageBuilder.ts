@@ -28,6 +28,51 @@ function fixDrawRange(root: THREE.Object3D): void {
   });
 }
 
+/**
+ * Detail permukaan tanpa UV: noise world-space yang menggeser normal dan
+ * menggelapkan albedo. Membuat jerami/bambu/tanah tidak lagi bidang rata.
+ */
+function addSurfaceDetail(material: THREE.Material): void {
+  const m = material as THREE.MeshStandardMaterial;
+  if (!m || !m.isMeshStandardMaterial) return;
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;")
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vWPos;
+        float dHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float dNoise(vec3 p) {
+          vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(dHash(i), dHash(i + vec3(1,0,0)), f.x), mix(dHash(i + vec3(0,1,0)), dHash(i + vec3(1,1,0)), f.x), f.y),
+            mix(mix(dHash(i + vec3(0,0,1)), dHash(i + vec3(1,0,1)), f.x), mix(dHash(i + vec3(0,1,1)), dHash(i + vec3(1,1,1)), f.x), f.y),
+            f.z);
+        }`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float grain = dNoise(vWPos * 7.0) * 0.65 + dNoise(vWPos * 21.0) * 0.35;
+        diffuseColor.rgb *= 0.90 + 0.18 * grain;`,
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+        float relief = dNoise(vWPos * 5.0) * 0.6 + dNoise(vWPos * 15.0) * 0.4;
+        normal = normalize(normal + vec3((relief - 0.5) * 0.45, (relief - 0.5) * 0.3, 0.0));`,
+      );
+  };
+  m.customProgramCacheKey = () => "vcol-detail-v1";
+  m.needsUpdate = true;
+}
+
 function materialOf(mesh: THREE.Mesh): THREE.Material {
   return Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
 }
@@ -67,6 +112,7 @@ function bakedGeometry(mesh: THREE.Mesh): THREE.BufferGeometry {
 export class VillageBuilder {
   readonly group = new THREE.Group();
   readonly terrain: THREE.Mesh;
+  readonly roads: THREE.Mesh;
   readonly houses: HousePlacement[];
   readonly interactables: THREE.Object3D[] = [];
 
@@ -75,6 +121,10 @@ export class VillageBuilder {
   private readonly lod1: THREE.InstancedMesh;
   private readonly interior: THREE.Object3D;
   private readonly lanternMaterial: THREE.MeshStandardMaterial | null = null;
+  private lanternGlow: THREE.Points | null = null;
+  private readonly lanternPositions: THREE.Vector3[] = [];
+  private readonly lanternLight: THREE.PointLight;
+  private nightFactor = 0;
 
   private readonly frustum = new THREE.Frustum();
   private readonly projScreen = new THREE.Matrix4();
@@ -101,6 +151,7 @@ export class VillageBuilder {
     fixDrawRange(bundle.gltfs.get("environment_props")!.scene);
     fixDrawRange(bundle.gltfs.get("lanterns")!.scene);
     fixDrawRange(bundle.gltfs.get("terrain_kampung")!.scene);
+    fixDrawRange(bundle.gltfs.get("jalan_kampung")!.scene);
     fixDrawRange(bundle.gltfs.get("pohon_depan")!.scene);
     fixDrawRange(bundle.gltfs.get("pohon_belakang")!.scene);
     fixDrawRange(bundle.gltfs.get("rumah_interior_hd")!.scene);
@@ -108,6 +159,8 @@ export class VillageBuilder {
     const lod0Mesh = firstMesh(bundle.gltfs.get("rumah_eksterior_lod0")!.scene);
     const lod1Mesh = firstMesh(bundle.gltfs.get("rumah_eksterior_lod1")!.scene);
 
+    addSurfaceDetail(materialOf(lod0Mesh));
+    addSurfaceDetail(materialOf(lod1Mesh));
     this.lod0 = new THREE.InstancedMesh(bakedGeometry(lod0Mesh), materialOf(lod0Mesh), this.houses.length);
     this.lod1 = new THREE.InstancedMesh(bakedGeometry(lod1Mesh), materialOf(lod1Mesh), this.houses.length);
     for (const pool of [this.lod0, this.lod1]) {
@@ -130,6 +183,7 @@ export class VillageBuilder {
       if (m.isMesh) {
         m.castShadow = true;
         m.receiveShadow = true;
+        addSurfaceDetail(materialOf(m));
       }
     });
     this.group.add(propsRoot);
@@ -152,6 +206,7 @@ export class VillageBuilder {
     this.lanternMaterial = lanternMat;
     this.group.add(lanternRoot);
     this.interactables.push(lanternRoot);
+    this.buildLanternGlow(lanternRoot);
 
     // -------- terrain + jalan
     const terrainRoot = bundle.gltfs.get("terrain_kampung")!.scene;
@@ -160,29 +215,102 @@ export class VillageBuilder {
       if (m.isMesh) {
         m.castShadow = false;
         m.receiveShadow = true;
+        addSurfaceDetail(materialOf(m));
       }
     });
     this.group.add(terrainRoot);
     this.terrain = firstMesh(terrainRoot);
 
+    // -------- jalan (mesh terpisah, 8 cm di atas terrain)
+    const roadsRoot = bundle.gltfs.get("jalan_kampung")!.scene;
+    roadsRoot.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        m.castShadow = false;
+        m.receiveShadow = true;
+        m.material = (m.material as THREE.Material).clone();
+        addSurfaceDetail(m.material as THREE.Material);
+        (m.material as THREE.MeshStandardMaterial).polygonOffset = true;
+        (m.material as THREE.MeshStandardMaterial).polygonOffsetFactor = -2;
+        (m.material as THREE.MeshStandardMaterial).polygonOffsetUnits = -2;
+      }
+    });
+    this.group.add(roadsRoot);
+    this.roads = firstMesh(roadsRoot);
+
     // -------- interior HD (satu instance, dipindah ke rumah terdekat)
     this.interior = new THREE.Group();
     this.interior.name = "interior-hd";
     this.interior.add(bundle.gltfs.get("rumah_interior_hd")!.scene);
+    this.lanternLight = new THREE.PointLight(0xffb066, 0, 18, 2);
+    this.group.add(this.lanternLight);
+
     this.interior.visible = false;
     this.interior.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
         m.castShadow = false;
         m.receiveShadow = true;
+        addSurfaceDetail(materialOf(m));
       }
     });
     this.group.add(this.interior);
   }
 
+  /** Glow aditif di tiap titik lentera supaya nyala malam terbaca tanpa bloom pass. */
+  private buildLanternGlow(root: THREE.Object3D): void {
+    root.updateWorldMatrix(true, true);
+    const pts: THREE.Vector3[] = [];
+    const seen = new Set<string>();
+    const v = new THREE.Vector3();
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i += 3) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        const key = `${Math.round(v.x / 1.2)}:${Math.round(v.y / 1.2)}:${Math.round(v.z / 1.2)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        pts.push(v.clone());
+      }
+    });
+    if (!pts.length) return;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    g.addColorStop(0, "rgba(255,214,150,1)");
+    g.addColorStop(0.35, "rgba(255,170,80,0.55)");
+    g.addColorStop(1, "rgba(255,140,40,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.PointsMaterial({
+      map: tex,
+      color: 0xffc27a,
+      size: 2.6,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.lanternGlow = new THREE.Points(geo, mat);
+    this.lanternGlow.frustumCulled = false;
+    this.group.add(this.lanternGlow);
+    this.lanternPositions.push(...pts);
+  }
+
   private buildTrees(key: ModelKey, trees: TreePlacement[], bundle: AssetBundle): void {
     if (!trees.length) return;
     const mesh = firstMesh(bundle.gltfs.get(key)!.scene);
+    addSurfaceDetail(materialOf(mesh));
     const inst = new THREE.InstancedMesh(bakedGeometry(mesh), materialOf(mesh), trees.length);
     inst.castShadow = true;
     inst.receiveShadow = true;
@@ -255,7 +383,24 @@ export class VillageBuilder {
     this.lod1.instanceMatrix.needsUpdate = n1 > 0;
 
     this.updateInterior(camera, playerInsideTolerance);
+    this.updateLanternLight(camera);
     void dt;
+  }
+
+  /** Satu PointLight hangat mengikuti lentera terdekat supaya jalan ikut diterangi. */
+  private updateLanternLight(camera: THREE.PerspectiveCamera): void {
+    if (!this.lanternPositions.length) return;
+    let best = this.lanternPositions[0];
+    let bestD = Infinity;
+    for (const p of this.lanternPositions) {
+      const d = p.distanceToSquared(camera.position);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    this.lanternLight.position.copy(best);
+    this.lanternLight.intensity = this.nightFactor * 14;
   }
 
   private houseDistance(i: number, camera: THREE.PerspectiveCamera): number {
@@ -320,9 +465,15 @@ export class VillageBuilder {
 
   /** 0 = siang, 1 = malam. Mengatur emissive lentera tanpa menambah lampu. */
   setNightFactor(factor: number): void {
-    if (!this.lanternMaterial) return;
-    this.lanternMaterial.emissiveIntensity = 0.05 + factor * 3.2;
-    this.lanternMaterial.emissive.setRGB(1, 0.62, 0.26);
+    this.nightFactor = factor;
+    if (this.lanternMaterial) {
+      this.lanternMaterial.emissiveIntensity = 0.05 + factor * 6.5;
+      this.lanternMaterial.emissive.setRGB(1, 0.62, 0.26);
+    }
+    if (this.lanternGlow) {
+      const mat = this.lanternGlow.material as THREE.PointsMaterial;
+      mat.opacity = 0.04 + factor * 0.96;
+    }
   }
 
   invalidate(): void {

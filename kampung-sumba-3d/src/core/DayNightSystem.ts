@@ -275,21 +275,22 @@ export class DayNightSystem {
     this.skyMat.uniforms.sunGlow.value = THREE.MathUtils.lerp(a.sunI, b.sunI, f) / 3;
 
     const sunColor = mix(a.sun, b.sun);
+    const GAIN = 0.78; // NeutralToneMapping lebih terbuka; turunkan sedikit agar tidak pucat
     this.sunLight.color.copy(sunColor);
-    this.sunLight.intensity = THREE.MathUtils.lerp(a.sunI, b.sunI, f);
+    this.sunLight.intensity = THREE.MathUtils.lerp(a.sunI, b.sunI, f) * GAIN;
 
     const hemiSky = mix(a.hemiSky, b.hemiSky);
     const hemiGround = mix(a.hemiGround, b.hemiGround);
     this.hemi.color.copy(hemiSky);
     this.hemi.groundColor.copy(hemiGround);
-    this.hemi.intensity = THREE.MathUtils.lerp(a.hemiI, b.hemiI, f);
+    this.hemi.intensity = THREE.MathUtils.lerp(a.hemiI, b.hemiI, f) * GAIN;
 
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (fog) {
       fog.color.copy(mix(a.fog, b.fog));
       fog.density = THREE.MathUtils.lerp(a.fogD, b.fogD, f);
     }
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(a.env, b.env, f);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(a.env, b.env, f) * GAIN;
   }
 
   private updateShadow(playerPos: THREE.Vector3, sunAngleDeg: number): void {
