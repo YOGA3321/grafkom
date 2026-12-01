@@ -66,6 +66,7 @@ export class PhysicsWorld {
 
   static async create(
     terrain: THREE.Object3D,
+    roads: THREE.Object3D,
     houses: HousePlacement[],
     colliders: CollidersFile,
   ): Promise<PhysicsWorld> {
@@ -74,6 +75,7 @@ export class PhysicsWorld {
     world.timestep = 1 / 60;
     const physics = new PhysicsWorld(world);
     physics.buildTerrain(terrain);
+    physics.buildTerrain(roads);
     physics.buildHouses(houses, colliders);
     return physics;
   }
@@ -251,6 +253,31 @@ export class PhysicsWorld {
         slab(loft.min.x, holeX, loft.min.z, loft.max.z);
         slab(holeX, loft.max.x, loft.min.z, holeZ0);
         slab(holeX, loft.max.x, holeZ1, loft.max.z);
+
+        // pagar tak terlihat di tepi loteng: pemain tidak bisa jalan keluar rumah
+        const railH = 1.15;
+        const t = 0.08;
+        const topY = y + hy + railH / 2;
+        this.addBox(
+          body,
+          new THREE.Vector3(loft.min.x + t, topY, loft.center.z),
+          new THREE.Vector3(t, railH / 2, loft.half.z),
+        );
+        this.addBox(
+          body,
+          new THREE.Vector3(loft.max.x - t, topY, loft.center.z),
+          new THREE.Vector3(t, railH / 2, loft.half.z),
+        );
+        this.addBox(
+          body,
+          new THREE.Vector3(loft.center.x, topY, loft.min.z + t),
+          new THREE.Vector3(loft.half.x, railH / 2, t),
+        );
+        this.addBox(
+          body,
+          new THREE.Vector3(loft.center.x, topY, loft.max.z - t),
+          new THREE.Vector3(loft.half.x, railH / 2, t),
+        );
       }
 
       if (ladder) {

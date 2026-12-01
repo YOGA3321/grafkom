@@ -47,7 +47,7 @@ async function boot(): Promise<void> {
   village = new VillageBuilder(engine.scene, bundle, quality);
 
   hud.setProgress(0.78, "menyiapkan fisika Rapier");
-  const physics = await PhysicsWorld.create(village.terrain, bundle.layout.houses, bundle.colliders);
+  const physics = await PhysicsWorld.create(village.terrain, village.roads, bundle.layout.houses, bundle.colliders);
 
   hud.setProgress(0.86, "menyiapkan pencahayaan");
   dayNight = new DayNightSystem(engine.scene, engine.renderer, quality, bundle.layout.houses);

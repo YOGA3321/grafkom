@@ -13,6 +13,7 @@ const MODELS = [
   "pohon_depan",
   "pohon_belakang",
   "terrain_kampung",
+  "jalan_kampung",
 ] as const;
 
 export type ModelKey = (typeof MODELS)[number];
