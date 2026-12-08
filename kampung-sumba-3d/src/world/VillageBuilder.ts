@@ -134,6 +134,9 @@ export class VillageBuilder {
   private lanternGlow: THREE.Points | null = null;
   private readonly lanternPositions: THREE.Vector3[] = [];
   private readonly lanternSpots: THREE.SpotLight[] = [];
+  private lanternOff: boolean[] = [];
+  private lanternVertexGroup: Int32Array | null = null;
+  private lanternOnAttr: THREE.BufferAttribute | null = null;
   private lampBudget = 4;
   private nightFactor = 0;
 
@@ -365,7 +368,151 @@ export class VillageBuilder {
     this.lanternGlow.frustumCulled = false;
     this.group.add(this.lanternGlow);
     this.lanternPositions.push(...pts);
+    this.setupLanternToggle(root as THREE.Mesh);
     this.buildLanternPosts();
+  }
+
+  /**
+   * Siapkan state per-lentera. Karena semua bola kaca digabung dalam satu mesh
+   * dengan satu material, status nyala/mati dititipkan sebagai atribut vertex
+   * `lanternOn` yang dikalikan ke emissive di shader. Glow memakai vertex color
+   * (hitam = tak terlihat pada additive blending).
+   */
+  private setupLanternToggle(mesh: THREE.Mesh): void {
+    const n = this.lanternPositions.length;
+    if (!n) return;
+    this.lanternOff = new Array<boolean>(n).fill(false);
+
+    const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+    const groups = new Int32Array(pos.count);
+    const p = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i);
+      let best = 0;
+      let bestD = Infinity;
+      for (let j = 0; j < n; j++) {
+        const d = this.lanternPositions[j].distanceToSquared(p);
+        if (d < bestD) {
+          bestD = d;
+          best = j;
+        }
+      }
+      groups[i] = best;
+    }
+    this.lanternVertexGroup = groups;
+    this.lanternOnAttr = new THREE.BufferAttribute(new Float32Array(pos.count).fill(1), 1);
+    mesh.geometry.setAttribute("lanternOn", this.lanternOnAttr);
+
+    const colors = new Float32Array(n * 3).fill(1);
+    this.lanternGlow!.geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    (this.lanternGlow!.material as THREE.PointsMaterial).vertexColors = true;
+    (this.lanternGlow!.material as THREE.PointsMaterial).needsUpdate = true;
+
+    if (this.lanternMaterial) {
+      this.lanternMaterial.onBeforeCompile = (shader) => {
+        shader.vertexShader =
+          "attribute float lanternOn;\nvarying float vLanternOn;\n" + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nvLanternOn = lanternOn;",
+        );
+        shader.fragmentShader = "varying float vLanternOn;\n" + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <emissivemap_fragment>",
+          "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vLanternOn;",
+        );
+      };
+      this.lanternMaterial.customProgramCacheKey = () => "lantern-toggle";
+      this.lanternMaterial.needsUpdate = true;
+    }
+  }
+
+  /** Indeks lentera terdekat dari titik kena raycast, atau -1 jika terlalu jauh. */
+  lanternIndexAt(point: THREE.Vector3, maxDist = 2.5): number {
+    if (!this.lanternPositions.length) return -1;
+    let best = -1;
+    let bestD = maxDist * maxDist;
+    for (let i = 0; i < this.lanternPositions.length; i++) {
+      const d = this.lanternPositions[i].distanceToSquared(point);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  isLanternOff(index: number): boolean {
+    return this.lanternOff[index] ?? false;
+  }
+
+  /**
+   * Lentera terdekat bila titik kena ada di kolom tiang/bola (bukan cuma bola
+   * kaca). Tiang lentera ikut tergabung di mesh environment_props, jadi tanpa
+   * ini hover di tiang terbaca sebagai batu megalitik.
+   */
+  lanternColumnAt(point: THREE.Vector3, radius = 0.9): number {
+    let best = -1;
+    let bestD = radius * radius;
+    for (let i = 0; i < this.lanternPositions.length; i++) {
+      const c = this.lanternPositions[i];
+      if (point.y > c.y + 0.4 || point.y < c.y - 3.6) continue;
+      const dx = point.x - c.x;
+      const dz = point.z - c.z;
+      const d = dx * dx + dz * dz;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  /** Balik status lentera; mengembalikan status mati baru. */
+  toggleLantern(index: number): boolean {
+    if (index < 0 || index >= this.lanternOff.length) return false;
+    const state = !this.lanternOff[index];
+    const center = this.lanternPositions[index];
+    // Sebagian bola kaca terbelah jadi dua titik glow oleh dedupe grid, jadi
+    // matikan/nyalakan semua titik yang masih satu bola (jarak < 0.8 m).
+    for (let i = 0; i < this.lanternOff.length; i++) {
+      if (i === index || this.lanternPositions[i].distanceToSquared(center) < 0.64) {
+        this.lanternOff[i] = state;
+      }
+    }
+    this.applyLanternStates();
+    return state;
+  }
+
+  /** Balik status lentera terdekat; mengembalikan status mati baru, atau null. */
+  toggleLanternAt(point: THREE.Vector3): boolean | null {
+    let idx = this.lanternIndexAt(point);
+    if (idx < 0) idx = this.lanternColumnAt(point);
+    if (idx < 0) return null;
+    return this.toggleLantern(idx);
+  }
+
+  private applyLanternStates(): void {
+    const attr = this.lanternOnAttr;
+    const groups = this.lanternVertexGroup;
+    if (attr && groups) {
+      const arr = attr.array as Float32Array;
+      for (let i = 0; i < groups.length; i++) arr[i] = this.lanternOff[groups[i]] ? 0 : 1;
+      attr.needsUpdate = true;
+    }
+    const glow = this.lanternGlow;
+    const colors = glow?.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
+    if (colors) {
+      const arr = colors.array as Float32Array;
+      for (let i = 0; i < this.lanternOff.length; i++) {
+        const v = this.lanternOff[i] ? 0 : 1;
+        arr[i * 3] = v;
+        arr[i * 3 + 1] = v;
+        arr[i * 3 + 2] = v;
+      }
+      colors.needsUpdate = true;
+    }
+    this.invalidate();
   }
 
   /**
@@ -503,8 +650,9 @@ export class VillageBuilder {
   private updateLanternLight(camera: THREE.PerspectiveCamera): void {
     if (!this.lanternPositions.length || !this.lanternSpots.length) return;
     const budget = Math.min(this.lampBudget, this.lanternSpots.length);
-    const sorted = [...this.lanternPositions]
-      .map((p) => ({ p, d: p.distanceToSquared(camera.position) }))
+    const sorted = this.lanternPositions
+      .map((p, i) => ({ p, i, d: p.distanceToSquared(camera.position) }))
+      .filter((item) => !this.lanternOff[item.i])
       .sort((a, b) => a.d - b.d)
       .slice(0, budget);
 
@@ -587,6 +735,11 @@ export class VillageBuilder {
 
   /** 0 = siang, 1 = malam. Mengatur emissive lentera tanpa menambah lampu. */
   setNightFactor(factor: number): void {
+    // Pagi tiba -> semua lentera kembali menyala secara default.
+    if (factor < 0.02 && this.lanternOff.some(Boolean)) {
+      this.lanternOff.fill(false);
+      this.applyLanternStates();
+    }
     this.nightFactor = factor;
     if (this.lanternMaterial) {
       this.lanternMaterial.emissiveIntensity = 0.05 + factor * 6.5;

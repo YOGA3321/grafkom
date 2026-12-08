@@ -74,6 +74,8 @@ async function boot(): Promise<void> {
 
   const raycaster = new THREE.Raycaster();
   const center = new THREE.Vector2(0, 0);
+  let currentLantern = -1;
+  let currentIsLantern = false;
   let probe = 0;
   let currentHint: string | null = null;
 
@@ -103,9 +105,24 @@ async function boot(): Promise<void> {
       const hits = raycaster.intersectObjects(village.interactables, true);
       const hit = hits[0];
       let hint: string | null = null;
+      currentLantern = -1;
+      currentIsLantern = false;
       if (hit) {
         const name = hit.object.name.toLowerCase();
-        hint = name.includes("lentera") ? "E — Lihat lentera bambu" : "E — Amati batu megalitik";
+        currentIsLantern = name.includes("lantern") || name.includes("lentera");
+        currentLantern = currentIsLantern
+          ? village.lanternIndexAt(hit.point)
+          : village.lanternColumnAt(hit.point);
+        if (currentLantern >= 0) currentIsLantern = true;
+        if (currentIsLantern) {
+          if (currentLantern >= 0 && dayNight.night > 0.3) {
+            hint = village.isLanternOff(currentLantern) ? "E — Nyalakan lentera" : "E — Matikan lentera";
+          } else {
+            hint = "E — Lihat lentera bambu";
+          }
+        } else {
+          hint = "E — Amati batu megalitik";
+        }
       }
       if (hint !== currentHint) {
         currentHint = hint;
@@ -115,8 +132,17 @@ async function boot(): Promise<void> {
     }
 
     if (input.takeInteract()) {
-      if (currentHint) hud.toast(currentHint.replace("E — ", "") + ": lentera bambu menyala tiap malam di jalan melingkar kampung.");
-      else hud.toast("Tidak ada objek di dekatmu. Dekati lentera atau kubur batu.");
+      if (currentIsLantern && currentLantern >= 0 && dayNight.night > 0.3) {
+        const nowOff = village.toggleLantern(currentLantern);
+        if (nowOff) hud.toast("Lentera dipadamkan. Pagi nanti menyala lagi.");
+        else hud.toast("Lentera dinyalakan kembali.");
+      } else if (currentIsLantern) {
+        hud.toast("Lentera bambu menyala tiap malam di jalan melingkar kampung.");
+      } else if (currentHint) {
+        hud.toast("Batu megalitik ini menjadi penanda leluhur kampung.");
+      } else {
+        hud.toast("Tidak ada objek di dekatmu. Dekati lentera atau kubur batu.");
+      }
     }
   };
 
