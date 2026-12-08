@@ -179,19 +179,27 @@ export class PhysicsWorld {
         this.addBox(body, new THREE.Vector3(cx + hx - t, cy, cz), new THREE.Vector3(t, hy, hz));
         // dinding belakang
         this.addBox(body, new THREE.Vector3(cx, cy, cz - hz + t), new THREE.Vector3(hx, hy, t));
-        // dinding depan dengan pintu 2.4 m di tengah (sisi +Z)
-        const door = 1.2;
-        const segW = (hx - door) / 2;
-        if (segW > 0.1) {
+        // dinding depan (sisi +Z) dengan bukaan pintu sesuai posisi mesh (-2.10..-1.18 m)
+        const doorCenter = -1.64;
+        const doorHalf = 0.56;
+        const wallMinX = cx - hx;
+        const wallMaxX = cx + hx;
+        const doorMinX = Math.max(wallMinX, doorCenter - doorHalf);
+        const doorMaxX = Math.min(wallMaxX, doorCenter + doorHalf);
+        const leftHalf = (doorMinX - wallMinX) / 2;
+        const rightHalf = (wallMaxX - doorMaxX) / 2;
+        if (leftHalf > 0.1) {
           this.addBox(
             body,
-            new THREE.Vector3(cx - door - segW, cy, cz + hz - t),
-            new THREE.Vector3(segW, hy, t),
+            new THREE.Vector3((wallMinX + doorMinX) / 2, cy, cz + hz - t),
+            new THREE.Vector3(leftHalf, hy, t),
           );
+        }
+        if (rightHalf > 0.1) {
           this.addBox(
             body,
-            new THREE.Vector3(cx + door + segW, cy, cz + hz - t),
-            new THREE.Vector3(segW, hy, t),
+            new THREE.Vector3((doorMaxX + wallMaxX) / 2, cy, cz + hz - t),
+            new THREE.Vector3(rightHalf, hy, t),
           );
         }
         // meja huruf U di tengah rumah (tidak bisa ditembus)
