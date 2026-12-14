@@ -43,6 +43,8 @@ export class PhysicsWorld {
   private readonly controller: RAPIER.KinematicCharacterController;
   private readonly playerBody: RAPIER.RigidBody;
   private readonly playerCollider: RAPIER.Collider;
+  private readonly roadHandles = new Set<number>();
+  private readonly houseHandles = new Set<number>();
   private accumulator = 0;
   private readonly fixed = 1 / 60;
 
@@ -74,13 +76,13 @@ export class PhysicsWorld {
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     world.timestep = 1 / 60;
     const physics = new PhysicsWorld(world);
-    physics.buildTerrain(terrain);
-    physics.buildTerrain(roads);
+    physics.buildTerrain(terrain, false);
+    physics.buildTerrain(roads, true);
     physics.buildHouses(houses, colliders);
     return physics;
   }
 
-  private buildTerrain(terrainObj: THREE.Object3D): void {
+  private buildTerrain(terrainObj: THREE.Object3D, isRoad: boolean): void {
     terrainObj.updateWorldMatrix(true, false);
     terrainObj.traverse((child) => {
       const mesh = child as THREE.Mesh;
@@ -103,7 +105,8 @@ export class PhysicsWorld {
       for (let i = 0; i < index.count; i++) indices[i] = index.getX(i);
 
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-      this.world.createCollider(RAPIER.ColliderDesc.trimesh(verts, indices).setFriction(0.9), body);
+      const collider = this.world.createCollider(RAPIER.ColliderDesc.trimesh(verts, indices).setFriction(0.9), body);
+      if (isRoad) this.roadHandles.add(collider.handle);
     });
   }
 
@@ -122,23 +125,25 @@ export class PhysicsWorld {
     const len = Math.hypot(dz, dy);
     const angle = Math.atan2(dy, -dz);
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle);
-    this.world.createCollider(
+    const col = this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(width / 2, 0.08, len / 2)
         .setTranslation(x, (y0 + y1) / 2, (z0 + z1) / 2)
         .setRotation(q)
         .setFriction(friction),
       body,
     );
+    this.houseHandles.add(col.handle);
   }
 
   private addBox(body: RAPIER.RigidBody, center: THREE.Vector3, half: THREE.Vector3, friction = 0.85): void {
     if (half.x <= 0.001 || half.y <= 0.001 || half.z <= 0.001) return;
-    this.world.createCollider(
+    const col = this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z)
         .setTranslation(center.x, center.y, center.z)
         .setFriction(friction),
       body,
     );
+    this.houseHandles.add(col.handle);
   }
 
   private buildHouses(houses: HousePlacement[], colliders: CollidersFile): void {
@@ -311,11 +316,40 @@ export class PhysicsWorld {
     }
   }
 
-  /** Cari tinggi tanah di (x,z) dengan raycast dari langit. */
+  /** Cari tinggi tanah di (x,z) dengan raycast dari langit (mengabaikan pemain). */
   groundHeight(x: number, z: number): number {
     const ray = new RAPIER.Ray({ x, y: 300, z }, { x: 0, y: -1, z: 0 });
-    const hit = this.world.castRay(ray, 400, true);
+    const hit = this.world.castRay(ray, 400, true, undefined, undefined, this.playerCollider, this.playerBody);
     return hit ? 300 - hit.timeOfImpact : 0;
+  }
+
+  /** Sample permukaan tanah untuk sebaran rumput/NPC (deteksi jalan & rumah). */
+  sampleSurface(x: number, z: number): { y: number; kind: "terrain" | "road" | "house" | "none" } {
+    const ray = new RAPIER.Ray({ x, y: 300, z }, { x: 0, y: -1, z: 0 });
+    const hit = this.world.castRay(ray, 400, true, undefined, undefined, this.playerCollider, this.playerBody);
+    if (!hit) return { y: 0, kind: "none" };
+    const handle = hit.collider.handle;
+    const kind = this.houseHandles.has(handle)
+      ? "house"
+      : this.roadHandles.has(handle)
+        ? "road"
+        : "terrain";
+    return { y: 300 - hit.timeOfImpact, kind };
+  }
+
+  /** Raycast kamera TPS agar tidak menembus dinding/lantai/atap; mengembalikan jarak aman atau null. */
+  raycastCamera(from: THREE.Vector3, to: THREE.Vector3): number | null {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.01) return null;
+    const ray = new RAPIER.Ray(
+      { x: from.x, y: from.y, z: from.z },
+      { x: dx / dist, y: dy / dist, z: dz / dist },
+    );
+    const hit = this.world.castRay(ray, dist, true, undefined, undefined, this.playerCollider, this.playerBody);
+    return hit ? hit.timeOfImpact : null;
   }
 
   /** Gerakkan capsule pemain; mengembalikan posisi kaki baru. */

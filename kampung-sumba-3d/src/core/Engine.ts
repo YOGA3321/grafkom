@@ -87,9 +87,9 @@ export class Engine {
 
       this.onFrame?.(dt, this.elapsed);
 
+      this.renderer.render(this.scene, this.camera);
       const calls = this.renderer.info.render.calls;
       const tris = this.renderer.info.render.triangles;
-      this.renderer.render(this.scene, this.camera);
 
       const frameMs = dtRaw * 1000;
       if (frameMs > 0) this.fps += (1 / dtRaw - this.fps) * 0.08;

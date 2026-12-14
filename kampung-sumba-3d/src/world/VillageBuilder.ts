@@ -123,6 +123,7 @@ export class VillageBuilder {
   readonly group = new THREE.Group();
   readonly terrain: THREE.Mesh;
   readonly roads: THREE.Mesh;
+  readonly props: THREE.Mesh;
   readonly houses: HousePlacement[];
   readonly interactables: THREE.Object3D[] = [];
 
@@ -148,11 +149,11 @@ export class VillageBuilder {
   private readonly pos = new THREE.Vector3();
   private readonly scaleOne = new THREE.Vector3(1, 1, 1);
 
-  private lastCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
+    private lastCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
   private lastCamQuat = new THREE.Quaternion(0, 0, 0, -1);
   private activeHouse = -1;
   private dirty = true;
-  private lastCamera: THREE.PerspectiveCamera | null = null;
+  private lastFocusPos = new THREE.Vector3(1e9, 1e9, 1e9);
 
   constructor(scene: THREE.Scene, bundle: AssetBundle, quality: QualityManager) {
     quality.addEventListener("change", () => this.setLampBudget(quality.settings.lampBudget));
@@ -201,6 +202,7 @@ export class VillageBuilder {
     propsMesh.receiveShadow = true;
     propsMesh.frustumCulled = true;
     this.group.add(propsMesh);
+    this.props = propsMesh;
     this.interactables.push(propsMesh);
 
     // -------- lentera jalan (emissive malam)
@@ -591,18 +593,28 @@ export class VillageBuilder {
     return this.activeHouse >= 0 ? this.houses[this.activeHouse].id : -1;
   }
 
-  /** Panggil tiap frame; frustum/LOD hanya dihitung ulang saat kamera berubah. */
-  get isInside(): boolean {
-    if (!this.interior.visible || this.activeHouse < 0 || !this.lastCamera) return false;
-    return this.houseDistance(this.activeHouse, this.lastCamera) <= 10.5;
+  get activeHousePlacement(): HousePlacement | null {
+    return this.activeHouse >= 0 ? this.houses[this.activeHouse] : null;
   }
 
-  update(camera: THREE.PerspectiveCamera, dt: number, playerInsideTolerance = 10.5): void {
-    this.lastCamera = camera;
+  /** Panggil tiap frame; frustum/LOD hanya dihitung ulang saat kamera berubah. */
+  get isInside(): boolean {
+    if (!this.interior.visible || this.activeHouse < 0) return false;
+    return this.houseDistanceToPoint(this.activeHouse, this.lastFocusPos) <= 10.5;
+  }
+
+  update(
+    camera: THREE.PerspectiveCamera,
+    dt: number,
+    focusPos?: THREE.Vector3,
+    playerInsideTolerance = 10.5,
+  ): void {
+    const refPos = focusPos ?? camera.position;
+    this.lastFocusPos.copy(refPos);
     const moved = camera.position.distanceToSquared(this.lastCamPos) > 0.16;
     const rotated = this.lastCamQuat.angleTo(camera.quaternion) > 0.012;
     if (!moved && !rotated && !this.dirty) {
-      this.updateInterior(camera, playerInsideTolerance);
+      this.updateInterior(refPos, playerInsideTolerance);
       return;
     }
     this.lastCamPos.copy(camera.position);
@@ -621,7 +633,7 @@ export class VillageBuilder {
       this.sphere.radius = 12.5;
       if (!this.frustum.intersectsSphere(this.sphere)) continue;
 
-      const dist = Math.hypot(camera.position.x - house.pos[0], camera.position.z - house.pos[2]);
+      const dist = Math.hypot(refPos.x - house.pos[0], refPos.z - house.pos[2]);
       this.pos.set(house.pos[0], house.pos[1], house.pos[2]);
       this.quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), house.rotY);
       this.matrix.compose(this.pos, this.quat, this.scaleOne);
@@ -638,7 +650,7 @@ export class VillageBuilder {
     this.lod0.instanceMatrix.needsUpdate = n0 > 0;
     this.lod1.instanceMatrix.needsUpdate = n1 > 0;
 
-    this.updateInterior(camera, playerInsideTolerance);
+    this.updateInterior(refPos, playerInsideTolerance);
     this.updateLanternLight(camera);
     void dt;
   }
@@ -673,9 +685,9 @@ export class VillageBuilder {
     }
   }
 
-  private houseDistance(i: number, camera: THREE.PerspectiveCamera): number {
+  private houseDistanceToPoint(i: number, pos: THREE.Vector3): number {
     const h = this.houses[i];
-    return Math.hypot(camera.position.x - h.pos[0], camera.position.z - h.pos[2]);
+    return Math.hypot(pos.x - h.pos[0], pos.z - h.pos[2]);
   }
 
   private hideInterior(): void {
@@ -689,7 +701,7 @@ export class VillageBuilder {
    * - 10.5–16 m: tampil hanya bila rumah masuk frustum
    * - dilepas setelah > 19 m
    */
-  private updateInterior(camera: THREE.PerspectiveCamera, insideTolerance: number): void {
+  private updateInterior(focusPos: THREE.Vector3, insideTolerance: number): void {
     if (this.quality.settings.maxInteriors <= 0) {
       if (this.activeHouse >= 0) this.hideInterior();
       return;
@@ -698,7 +710,7 @@ export class VillageBuilder {
     let nearest = -1;
     let nearestDist = Infinity;
     for (let i = 0; i < this.houses.length; i++) {
-      const d = this.houseDistance(i, camera);
+      const d = this.houseDistanceToPoint(i, focusPos);
       if (d < nearestDist) {
         nearestDist = d;
         nearest = i;
@@ -707,7 +719,7 @@ export class VillageBuilder {
     if (nearest < 0) return;
 
     if (this.activeHouse >= 0) {
-      const activeDist = this.houseDistance(this.activeHouse, camera);
+      const activeDist = this.houseDistanceToPoint(this.activeHouse, focusPos);
       if (this.activeHouse === nearest) {
         if (activeDist > 23) this.hideInterior();
         return;

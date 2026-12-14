@@ -1,4 +1,4 @@
-/** Input desktop (WASD + pointer lock) dan mobile (joystick + touch look + tombol aksi). */
+/** Input desktop (WASD + pointer lock / drag orbit + wheel) dan mobile (joystick + touch look + tombol aksi). */
 export class InputSystem {
   readonly isTouch: boolean;
 
@@ -6,9 +6,21 @@ export class InputSystem {
   private keys = new Set<string>();
   private lookX = 0;
   private lookY = 0;
+  private zoomDelta = 0;
   private jumpQueued = false;
   private interactQueued = false;
+  private cameraCycleQueued = false;
+  private genderToggleQueued = false;
+  private respawnQueued = false;
+  private journalToggleQueued = false;
+  private sitToggleQueued = false;
+  private greetQueued = false;
+  private cancelQueued = false;
   private sprintHeld = false;
+  private uiBlocked = false;
+  private freeCursorMode = false;
+  private dragging = false;
+  private dragLast = { x: 0, y: 0 };
 
   private readonly joystick = { x: 0, y: 0 };
   private joystickPointer: number | null = null;
@@ -32,7 +44,30 @@ export class InputSystem {
     this.on(window, "blur", () => {
       this.keys.clear();
       this.sprintHeld = false;
+      this.dragging = false;
     });
+  }
+
+  /** Saat dialog budaya terbuka, blokir gerak pemain tapi tetap terima E/Esc. */
+  setUiBlocked(blocked: boolean): void {
+    this.uiBlocked = blocked;
+    if (blocked) {
+      this.keys.clear();
+      this.sprintHeld = false;
+      this.dragging = false;
+      if (document.pointerLockElement === this.canvas) {
+        document.exitPointerLock();
+      }
+    }
+  }
+
+  /** Mode Bird's-Eye: kursor bebas (drag untuk putar, scroll untuk zoom) tanpa memaksa pointer lock. */
+  setFreeCursorMode(free: boolean): void {
+    this.freeCursorMode = free;
+    document.body.classList.toggle("is-bird", free);
+    if (free && document.pointerLockElement === this.canvas) {
+      document.exitPointerLock();
+    }
   }
 
   private on(target: EventTarget, type: string, fn: (ev: Event) => void, opts?: AddEventListenerOptions): void {
@@ -42,12 +77,30 @@ export class InputSystem {
 
   private onKeyDown(e: KeyboardEvent): void {
     if (e.repeat) return;
+    if (e.code === "Escape") {
+      this.cancelQueued = true;
+      return;
+    }
+    if (e.code === "KeyE") {
+      this.interactQueued = true;
+      return;
+    }
+    if (e.code === "KeyJ") {
+      this.journalToggleQueued = true;
+      return;
+    }
+    if (this.uiBlocked) return;
+
     this.keys.add(e.code);
     if (e.code === "Space") {
       this.jumpQueued = true;
       e.preventDefault();
     }
-    if (e.code === "KeyE") this.interactQueued = true;
+    if (e.code === "KeyV") this.cameraCycleQueued = true;
+    if (e.code === "KeyG") this.genderToggleQueued = true;
+    if (e.code === "KeyR") this.respawnQueued = true;
+    if (e.code === "Digit1") this.sitToggleQueued = true;
+    if (e.code === "Digit2") this.greetQueued = true;
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.sprintHeld = true;
     if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
       e.preventDefault();
@@ -56,14 +109,45 @@ export class InputSystem {
 
   private bindDesktop(): void {
     this.on(this.canvas, "click", () => {
+      if (this.uiBlocked || this.freeCursorMode) return;
       if (document.pointerLockElement !== this.canvas) void this.canvas.requestPointerLock();
+    });
+    this.on(this.canvas, "mousedown", (ev) => {
+      const e = ev as MouseEvent;
+      if (this.uiBlocked) return;
+      if (this.freeCursorMode || document.pointerLockElement !== this.canvas) {
+        if (e.button === 0 || e.button === 2) {
+          this.dragging = true;
+          this.dragLast = { x: e.clientX, y: e.clientY };
+        }
+      }
+    });
+    this.on(window, "mouseup", () => {
+      this.dragging = false;
     });
     this.on(document, "mousemove", (ev) => {
       const e = ev as MouseEvent;
-      if (document.pointerLockElement !== this.canvas) return;
-      this.lookX += e.movementX;
-      this.lookY += e.movementY;
+      if (this.uiBlocked) return;
+      if (document.pointerLockElement === this.canvas) {
+        this.lookX += e.movementX;
+        this.lookY += e.movementY;
+      } else if (this.dragging && this.freeCursorMode) {
+        this.lookX += (e.clientX - this.dragLast.x) * 1.45;
+        this.lookY += (e.clientY - this.dragLast.y) * 1.45;
+        this.dragLast = { x: e.clientX, y: e.clientY };
+      }
     });
+    this.on(
+      this.canvas,
+      "wheel",
+      (ev) => {
+        const e = ev as WheelEvent;
+        if (this.uiBlocked) return;
+        this.zoomDelta += Math.sign(e.deltaY);
+        e.preventDefault();
+      },
+      { passive: false },
+    );
     this.on(document, "pointerlockchange", () => {
       document.body.classList.toggle("is-locked", document.pointerLockElement === this.canvas);
     });
@@ -120,7 +204,7 @@ export class InputSystem {
     // touch look pada kanvas
     this.on(this.canvas, "pointerdown", (ev) => {
       const e = ev as PointerEvent;
-      if (this.lookPointer !== null) return;
+      if (this.uiBlocked || this.lookPointer !== null) return;
       this.lookPointer = e.pointerId;
       this.lastLook = { x: e.clientX, y: e.clientY };
       this.touchIds.add(e.pointerId);
@@ -164,6 +248,7 @@ export class InputSystem {
       actions.appendChild(b);
       return b;
     };
+    mk("CAM", "", () => (this.cameraCycleQueued = true));
     mk("LARI", "", () => (this.sprintHeld = true), () => (this.sprintHeld = false));
     mk("LONCAT", "", () => (this.jumpQueued = true));
     mk("E", "touch-btn--interact", () => (this.interactQueued = true));
@@ -172,6 +257,7 @@ export class InputSystem {
 
   /** -1..1 per sumbu; y positif = maju. */
   get move(): { x: number; y: number } {
+    if (this.uiBlocked) return { x: 0, y: 0 };
     let x = this.joystick.x;
     let y = this.joystick.y;
     if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) y += 1;
@@ -187,6 +273,7 @@ export class InputSystem {
   }
 
   get sprint(): boolean {
+    if (this.uiBlocked) return false;
     return this.sprintHeld || this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
   }
 
@@ -195,6 +282,12 @@ export class InputSystem {
     this.lookX = 0;
     this.lookY = 0;
     return out;
+  }
+
+  takeZoom(): number {
+    const z = this.zoomDelta;
+    this.zoomDelta = 0;
+    return z;
   }
 
   takeJump(): boolean {
@@ -206,6 +299,48 @@ export class InputSystem {
   takeInteract(): boolean {
     const v = this.interactQueued;
     this.interactQueued = false;
+    return v;
+  }
+
+  takeCameraCycle(): boolean {
+    const v = this.cameraCycleQueued;
+    this.cameraCycleQueued = false;
+    return v;
+  }
+
+  takeGenderToggle(): boolean {
+    const v = this.genderToggleQueued;
+    this.genderToggleQueued = false;
+    return v;
+  }
+
+  takeRespawn(): boolean {
+    const v = this.respawnQueued;
+    this.respawnQueued = false;
+    return v;
+  }
+
+  takeJournalToggle(): boolean {
+    const v = this.journalToggleQueued;
+    this.journalToggleQueued = false;
+    return v;
+  }
+
+  takeSitToggle(): boolean {
+    const v = this.sitToggleQueued;
+    this.sitToggleQueued = false;
+    return v;
+  }
+
+  takeGreet(): boolean {
+    const v = this.greetQueued;
+    this.greetQueued = false;
+    return v;
+  }
+
+  takeCancel(): boolean {
+    const v = this.cancelQueued;
+    this.cancelQueued = false;
     return v;
   }
 
