@@ -13,8 +13,6 @@ export class InputSystem {
   private genderToggleQueued = false;
   private respawnQueued = false;
   private journalToggleQueued = false;
-  private sitToggleQueued = false;
-  private greetQueued = false;
   private cancelQueued = false;
   private sprintHeld = false;
   private uiBlocked = false;
@@ -99,8 +97,6 @@ export class InputSystem {
     if (e.code === "KeyV") this.cameraCycleQueued = true;
     if (e.code === "KeyG") this.genderToggleQueued = true;
     if (e.code === "KeyR") this.respawnQueued = true;
-    if (e.code === "Digit1") this.sitToggleQueued = true;
-    if (e.code === "Digit2") this.greetQueued = true;
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.sprintHeld = true;
     if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
       e.preventDefault();
@@ -323,18 +319,6 @@ export class InputSystem {
   takeJournalToggle(): boolean {
     const v = this.journalToggleQueued;
     this.journalToggleQueued = false;
-    return v;
-  }
-
-  takeSitToggle(): boolean {
-    const v = this.sitToggleQueued;
-    this.sitToggleQueued = false;
-    return v;
-  }
-
-  takeGreet(): boolean {
-    const v = this.greetQueued;
-    this.greetQueued = false;
     return v;
   }
 

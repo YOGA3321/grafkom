@@ -2,8 +2,7 @@ import * as THREE from "three";
 import type { InputSystem } from "./InputSystem";
 import type { LadderZone, PhysicsWorld } from "../world/PhysicsWorld";
 import type { VillageLayout } from "../types";
-import type { SeatSlot } from "../world/VillageSeats";
-import { PLAYER_VARIANTS, SumbaCharacterRig, type CharacterPose, type Gender } from "../characters/SumbaAttire";
+import { PLAYER_VARIANTS, SumbaCharacterRig, type Gender } from "../characters/SumbaAttire";
 
 export type CameraMode = "fps" | "tps" | "bird";
 
@@ -29,9 +28,6 @@ export class PlayerController {
   private mode: CameraMode = "fps";
   private genderValue: Gender = "male";
   private avatarYaw = 0;
-  private poseValue: CharacterPose = "stand";
-  private greetTimer = 0;
-  private eyeHeight = 1.62;
 
   private vy = 0;
   private bobPhase = 0;
@@ -134,43 +130,6 @@ export class PlayerController {
     return this.climbZone !== null;
   }
 
-  get isSitting(): boolean {
-    return this.poseValue !== "stand";
-  }
-
-  get pose(): CharacterPose {
-    return this.poseValue;
-  }
-
-  sitOnSeat(seat: SeatSlot): void {
-    this.feet.copy(seat.pos);
-    this.velocity.set(0, 0, 0);
-    this.vy = 0;
-    this.climbZone = null;
-    this.avatarYaw = seat.yaw;
-    this.poseValue = seat.pose;
-    this.grounded = true;
-  }
-
-  toggleSit(nearbySeat: SeatSlot | null): { pose: CharacterPose; seatLabel?: string } {
-    if (this.poseValue !== "stand") {
-      this.poseValue = "stand";
-      return { pose: "stand" };
-    }
-    if (this.climbZone || !this.grounded) return { pose: "stand" };
-    if (nearbySeat) {
-      this.sitOnSeat(nearbySeat);
-      return { pose: nearbySeat.pose, seatLabel: nearbySeat.label };
-    }
-    this.velocity.set(0, 0, 0);
-    this.poseValue = "sit-ground";
-    return { pose: "sit-ground" };
-  }
-
-  triggerGreet(): void {
-    this.greetTimer = 2.1;
-  }
-
   setCameraMode(next: CameraMode): void {
     if (this.mode === next) return;
     const prev = this.mode;
@@ -236,18 +195,12 @@ export class PlayerController {
       grounded: this.grounded,
       climbing: this.climbZone !== null,
       talking: false,
-      pose: this.poseValue,
-      greeting: this.greetTimer > 0,
     });
   }
 
   private syncCamera(bob: number, dt: number): void {
-    const targetEye =
-      this.poseValue === "sit-ground" ? 0.96 : this.poseValue === "sit-bench" ? 1.2 : 1.62;
-    this.eyeHeight += (targetEye - this.eyeHeight) * Math.min(1, dt * 10);
-
     if (this.mode === "fps") {
-      this.camera.position.set(this.feet.x, this.feet.y + this.eyeHeight + bob, this.feet.z);
+      this.camera.position.set(this.feet.x, this.feet.y + 1.62 + bob, this.feet.z);
       this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
       this.camCurrentPos.copy(this.camera.position);
       return;
@@ -257,8 +210,7 @@ export class PlayerController {
     this.snapCam = false;
 
     if (this.mode === "tps") {
-      const pivotH = this.eyeHeight - 0.14;
-      this.pivot.set(this.feet.x, this.feet.y + pivotH, this.feet.z);
+      this.pivot.set(this.feet.x, this.feet.y + 1.48, this.feet.z);
       const cp = Math.cos(this.pitch);
       const sp = Math.sin(this.pitch);
       const sy = Math.sin(this.yaw);
@@ -287,7 +239,7 @@ export class PlayerController {
         this.camTargetPos.y = camGround + 0.35;
       }
 
-      this.camLookAt.set(this.feet.x, this.feet.y + pivotH - 0.1, this.feet.z);
+      this.camLookAt.set(this.feet.x, this.feet.y + 1.38, this.feet.z);
     } else {
       // Bird's-Eye Perspective (elevated aerial view tracking controlled character)
       const horiz = Math.cos(this.birdPitch) * this.birdDistance;
@@ -334,21 +286,7 @@ export class PlayerController {
       this.pitch = Math.max(-limit, Math.min(limit, this.pitch));
     }
 
-    if (this.greetTimer > 0) this.greetTimer = Math.max(0, this.greetTimer - dt);
-
     const move = this.input.move;
-    const jumpPressed = this.input.takeJump();
-    if (this.poseValue !== "stand") {
-      if (Math.hypot(move.x, move.y) > 0.15 || jumpPressed) {
-        this.poseValue = "stand";
-      } else {
-        this.velocity.set(0, 0, 0);
-        this.syncAvatar(dt);
-        this.syncCamera(0, dt);
-        return;
-      }
-    }
-
     const forwardX = -Math.sin(this.yaw);
     const forwardZ = -Math.cos(this.yaw);
     const rightX = Math.cos(this.yaw);
@@ -382,7 +320,7 @@ export class PlayerController {
     } else {
       const g = this.vy < 0 ? 34 : 26;
       this.vy -= g * dt;
-      if (jumpPressed) this.jumpBuffer = 0.26;
+      if (this.input.takeJump()) this.jumpBuffer = 0.26;
       this.coyote = this.grounded ? 0.1 : Math.max(0, this.coyote - dt);
       if (this.jumpBuffer > 0 && this.coyote > 0) {
         this.vy = 7.6;
@@ -437,8 +375,6 @@ export class PlayerController {
     this.feet.set(this.spawn.x, ground + 0.08, this.spawn.z);
     this.velocity.set(0, 0, 0);
     this.vy = 0;
-    this.poseValue = "stand";
-    this.greetTimer = 0;
     this.yaw = this.spawnYaw;
     this.avatarYaw = this.spawnYaw;
     this.pitch = this.mode === "tps" ? -0.22 : -0.02;

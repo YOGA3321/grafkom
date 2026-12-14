@@ -9,8 +9,6 @@ export interface HudCallbacks {
   onQuality: (tier: QualityTier) => void;
   onCameraMode: (mode: CameraMode) => void;
   onGender: (gender: Gender) => void;
-  onSit: () => void;
-  onGreet: () => void;
   onDialogueClose: () => void;
   onJournalToggle?: (open: boolean) => void;
 }
@@ -42,8 +40,6 @@ export class HUD {
   private readonly qualityButtons = new Map<QualityTier, HTMLButtonElement>();
   private readonly cameraButtons = new Map<CameraMode, HTMLButtonElement>();
   private readonly genderButtons = new Map<Gender, HTMLButtonElement>();
-  private readonly sitBtn: HTMLButtonElement;
-  private readonly greetBtn: HTMLButtonElement;
   private readonly journalBtn: HTMLButtonElement;
   private readonly journalCountEl: HTMLElement;
   private readonly journalOverlay: HTMLElement;
@@ -130,19 +126,12 @@ export class HUD {
             <div class="seg js-gender"></div>
           </div>
           <div class="dock__group">
-            <span class="dock__label">Aksi</span>
-            <div class="seg js-actions">
-              <button type="button" class="js-sit" title="Duduk bersila atau di bangku bambu terdekat (1)">Duduk</button>
-              <button type="button" class="js-greet" title="Sapaan adat Tabea ke warga sekitar (2)">Sapa</button>
-            </div>
-          </div>
-          <div class="dock__group">
             <span class="dock__label">Kualitas</span>
             <div class="seg js-quality"></div>
           </div>
         </div>
         <div class="dock__row dock__row--hint">
-          <span class="dock__hint"><kbd>WASD</kbd> jalan · <kbd>Shift</kbd> lari · <kbd>Space</kbd> lompat · <kbd>V</kbd> kamera · <kbd>G</kbd> busana · <kbd>1</kbd> duduk · <kbd>2</kbd> sapa · <kbd>E</kbd> interaksi · <kbd>J</kbd> jejak</span>
+          <span class="dock__hint"><kbd>WASD</kbd> jalan · <kbd>Shift</kbd> lari · <kbd>Space</kbd> lompat · <kbd>V</kbd> kamera · <kbd>G</kbd> busana · <kbd>E</kbd> interaksi · <kbd>J</kbd> jejak</span>
         </div>
       </div>
       <div class="dialogue interactive" role="dialog" aria-modal="true" aria-label="Dialog Budaya Sumba">
@@ -186,8 +175,6 @@ export class HUD {
     this.stats = hud.querySelector(".stats")!;
     this.slider = hud.querySelector(".time-slider")!;
     this.autoBtn = hud.querySelector(".js-auto")!;
-    this.sitBtn = hud.querySelector(".js-sit")!;
-    this.greetBtn = hud.querySelector(".js-greet")!;
     this.journalBtn = hud.querySelector(".js-journal-btn")!;
     this.journalCountEl = hud.querySelector(".js-journal-count")!;
     this.journalOverlay = hud.querySelector(".journal")!;
@@ -274,8 +261,6 @@ export class HUD {
       this.qualityButtons.set(tier, b);
     });
 
-    this.sitBtn.addEventListener("click", () => cb.onSit());
-    this.greetBtn.addEventListener("click", () => cb.onGreet());
     hud.querySelector(".js-dlg-close")!.addEventListener("click", () => this.closeDialogue());
     this.dlgNextBtn.addEventListener("click", () => this.advanceDialogue());
     this.journalBtn.addEventListener("click", () => this.toggleJournal());
@@ -446,16 +431,6 @@ export class HUD {
 
   setGender(gender: Gender): void {
     for (const [g, btn] of this.genderButtons) btn.classList.toggle("is-active", g === gender);
-  }
-
-  setSitting(sitting: boolean): void {
-    this.sitBtn.classList.toggle("is-active", sitting);
-    this.sitBtn.textContent = sitting ? "Berdiri" : "Duduk";
-  }
-
-  flashGreet(): void {
-    this.greetBtn.classList.add("is-active");
-    window.setTimeout(() => this.greetBtn.classList.remove("is-active"), 900);
   }
 
   setReticle(on: boolean): void {

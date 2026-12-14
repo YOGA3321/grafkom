@@ -6,7 +6,6 @@ import { AssetManager } from "./core/AssetManager";
 import { DayNightSystem } from "./core/DayNightSystem";
 import { VillageBuilder } from "./world/VillageBuilder";
 import { PhysicsWorld } from "./world/PhysicsWorld";
-import { VillageSeats } from "./world/VillageSeats";
 import { GrassSystem } from "./world/GrassSystem";
 import { InteractionSystem } from "./world/InteractionSystem";
 import { NPCManager } from "./characters/NPCManager";
@@ -30,7 +29,6 @@ if (import.meta.env.DEV) {
 
 let dayNight: DayNightSystem | null = null;
 let village: VillageBuilder | null = null;
-let seats: VillageSeats | null = null;
 let grass: GrassSystem | null = null;
 let npcs: NPCManager | null = null;
 let player: PlayerController | null = null;
@@ -46,47 +44,6 @@ const GENDER_LABEL: Record<Gender, string> = {
   male: "Busana Adat Pria Sumba: Hinggi Kombu, Tera & Katopo",
   female: "Busana Adat Wanita Sumba: Lau Pahudu, Kebaya, Tiduhai & Mamuli",
 };
-
-function handleSitToggle(): void {
-  if (!player || !seats) return;
-  const nearSeat = seats.findNearestAvailableSeat(player.feet, 2.5);
-  const res = player.toggleSit(nearSeat);
-  hud.setSitting(player.isSitting);
-  if (res.pose === "stand") {
-    hud.toast("Berdiri kembali.", 1600);
-  } else if (res.seatLabel) {
-    hud.toast(
-      player.cameraMode === "fps"
-        ? `Duduk di ${res.seatLabel} · Tekan V untuk lihat karaktermu.`
-        : `Duduk santai di ${res.seatLabel}.`,
-      2600,
-    );
-  } else {
-    hud.toast(
-      player.cameraMode === "fps"
-        ? "Duduk bersila · Tekan V untuk lihat karaktermu, WASD/1 untuk berdiri."
-        : "Duduk bersila di sabana. Tekan WASD atau 1 untuk berdiri.",
-      2600,
-    );
-  }
-}
-
-function handleGreet(): void {
-  if (!player || !npcs) return;
-  player.triggerGreet();
-  hud.flashGreet();
-  const replied = npcs.triggerNearbyGreeting(player.feet, 7.0);
-  if (replied) {
-    hud.toast(`${replied.profile.name}: "${replied.profile.greetReply}"`, 3400);
-  } else {
-    hud.toast(
-      player.cameraMode === "fps"
-        ? "Sapaan Tabea! (Tekan V untuk melihat gerakan sapa karaktermu)"
-        : "Tabea! Menyapa suasana Kampung Adat Sumba.",
-      2400,
-    );
-  }
-}
 
 const hud = new HUD("Uma Mbatangu", quality, {
   onTime: (h) => {
@@ -121,8 +78,6 @@ const hud = new HUD("Uma Mbatangu", quality, {
       hud.toast(GENDER_LABEL[gender], 2600);
     }
   },
-  onSit: () => handleSitToggle(),
-  onGreet: () => handleGreet(),
   onDialogueClose: () => {
     npcs?.setTalking(null);
     input?.setUiBlocked(hud.isJournalOpen);
@@ -136,17 +91,14 @@ async function boot(): Promise<void> {
   hud.setProgress(0.02, "menyiapkan renderer");
 
   const assets = new AssetManager(engine.renderer);
-  const bundle = await assets.loadAll((ratio, label) => hud.setProgress(ratio * 0.62, `memuat ${label}`));
+  const bundle = await assets.loadAll((ratio, label) => hud.setProgress(ratio * 0.65, `memuat ${label}`));
 
-  hud.setProgress(0.65, "membangun kampung");
+  hud.setProgress(0.68, "membangun kampung");
   village = new VillageBuilder(engine.scene, bundle, quality);
   village.setLampBudget(quality.settings.lampBudget);
 
-  hud.setProgress(0.72, "menyiapkan fisika Rapier");
+  hud.setProgress(0.75, "menyiapkan fisika Rapier");
   const physics = await PhysicsWorld.create(village.terrain, village.roads, bundle.layout.houses, bundle.colliders);
-
-  hud.setProgress(0.76, "menyiapkan bangku bambu & alat tenun");
-  seats = new VillageSeats(engine.scene, physics);
 
   hud.setProgress(0.81, "menumbuhkan rumput, alang-alang & batuan sabana");
   grass = new GrassSystem(
@@ -157,18 +109,17 @@ async function boot(): Promise<void> {
     bundle.layout.spawn.pos,
     village.props,
     quality,
-    seats.exclusionCircles,
   );
 
   hud.setProgress(0.86, "menyiapkan warga adat Sumba");
-  npcs = new NPCManager(engine.scene, physics, seats);
+  npcs = new NPCManager(engine.scene, physics);
 
   hud.setProgress(0.9, "menyiapkan pencahayaan");
   dayNight = new DayNightSystem(engine.scene, engine.renderer, quality, bundle.layout.houses);
 
   input = new InputSystem(engine.renderer.domElement, quality.isMobile);
   player = new PlayerController(engine.scene, engine.camera, input, physics, bundle.layout);
-  const interactions = new InteractionSystem(village, npcs, seats, dayNight);
+  const interactions = new InteractionSystem(village, npcs, dayNight);
 
   // Precompile semua shader termasuk avatar pemain agar nol stutter saat pindah kamera/busana
   const prevAvatarVis = player.avatarGroup.visible;
@@ -182,15 +133,13 @@ async function boot(): Promise<void> {
   hud.hideLoading();
   hud.setPointerLocked(quality.isMobile);
 
-  let lastSitting = false;
-
   engine.onStats = (fps, calls, tris) => {
     const id = village?.activeHouseId ?? -1;
     hud.setStats(fps, calls, tris, id > 0 ? `#${String(id).padStart(2, "0")}` : "–");
   };
 
   engine.onFrame = (dt) => {
-    if (!dayNight || !village || !player || !input || !npcs || !grass || !seats) return;
+    if (!dayNight || !village || !player || !input || !npcs || !grass) return;
 
     if (input.takeCancel()) {
       if (hud.isDialogueOpen) hud.closeDialogue();
@@ -218,14 +167,6 @@ async function boot(): Promise<void> {
       }
     }
 
-    if (input.takeSitToggle()) {
-      handleSitToggle();
-    }
-
-    if (input.takeGreet()) {
-      handleGreet();
-    }
-
     if (input.takeRespawn()) {
       player.respawn();
       village.invalidate();
@@ -233,13 +174,7 @@ async function boot(): Promise<void> {
     }
 
     player.update(dt);
-    if (player.isSitting !== lastSitting) {
-      lastSitting = player.isSitting;
-      hud.setSitting(lastSitting);
-    }
-
     physics.step(dt);
-    seats.update(dt);
     grass.update(dt, player.feet);
     npcs.update(dt, player.feet);
     village.update(engine.camera, dt, player.feet);
@@ -250,14 +185,7 @@ async function boot(): Promise<void> {
     hud.setClock(dayNight.clockLabel(), dayNight.phaseLabel());
     hud.setTime(dayNight.time);
 
-    const probe = interactions.update(
-      dt,
-      engine.camera,
-      player.feet,
-      player.cameraMode,
-      hud.isDialogueOpen,
-      player.isSitting,
-    );
+    const probe = interactions.update(dt, engine.camera, player.feet, player.cameraMode, hud.isDialogueOpen);
     if (probe.loftDiscovered) {
       hud.renderDiscoveries(interactions.discovered, true);
       hud.toast(`Jejak Budaya Terbuka: ${probe.loftDiscovered.title}!`, 3800);
@@ -272,11 +200,6 @@ async function boot(): Promise<void> {
         hud.advanceDialogue();
       } else if (!hud.isJournalOpen) {
         const res = interactions.trigger();
-        if (res.seat) {
-          player.sitOnSeat(res.seat);
-          hud.setSitting(true);
-          lastSitting = true;
-        }
         if (res.unlocked) {
           hud.renderDiscoveries(interactions.discovered, true);
           hud.toast(`Jejak Budaya Terbuka: ${res.unlocked.title}!`, 3600);
@@ -299,7 +222,6 @@ async function boot(): Promise<void> {
       player,
       physics,
       village,
-      seats,
       grass,
       npcs,
       interactions,

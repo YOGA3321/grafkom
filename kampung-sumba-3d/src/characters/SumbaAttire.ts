@@ -1,7 +1,6 @@
 import * as THREE from "three";
 
 export type Gender = "male" | "female";
-export type CharacterPose = "stand" | "sit-ground" | "sit-bench" | "sit-weave";
 
 export interface SumbaVariant {
   id: string;
@@ -616,9 +615,6 @@ export interface CharacterAnimState {
   grounded: boolean;
   climbing: boolean;
   talking: boolean;
-  pose?: CharacterPose;
-  /** True while performing the polite Sumba Tabea greeting wave. */
-  greeting?: boolean;
   /** Target local head yaw in radians (to glance toward player). */
   headYaw?: number;
 }
@@ -755,7 +751,6 @@ export class SumbaCharacterRig {
     this.idlePhase += dt * 1.9;
     const blend = Math.min(1, dt * 11);
     const headYaw = state.headYaw ?? 0;
-    const pose: CharacterPose = state.pose ?? "stand";
     const breathe = Math.sin(this.idlePhase);
 
     // -------------------- 1. CLIMBING LADDER --------------------
@@ -794,57 +789,7 @@ export class SumbaCharacterRig {
       return;
     }
 
-    // -------------------- 3. SITTING POSES (BENCH / GROUND / WEAVING) --------------------
-    if (pose !== "stand" && state.speed < 0.2) {
-      if (pose === "sit-bench") {
-        pelvis.position.y += (0.48 + breathe * 0.005 - pelvis.position.y) * blend;
-        pelvis.position.z += (0.04 - pelvis.position.z) * blend;
-        approach(lThigh, 1.46, 0.08, -0.05, blend);
-        approach(lShin, -1.42, 0, 0, blend);
-        approach(rThigh, 1.46, -0.08, 0.05, blend);
-        approach(rShin, -1.42, 0, 0, blend);
-      } else {
-        // Cross-legged sitting on woven mat or savanna grass (sit-ground / sit-weave)
-        pelvis.position.y += (0.23 + breathe * 0.005 - pelvis.position.y) * blend;
-        pelvis.position.z += (0.02 - pelvis.position.z) * blend;
-        approach(lThigh, 1.38, 0.46, -0.32, blend);
-        approach(lShin, -1.85, 0, 0.56, blend);
-        approach(rThigh, 1.38, -0.46, 0.32, blend);
-        approach(rShin, -1.85, 0, -0.56, blend);
-      }
-
-      if (state.greeting || state.talking) {
-        this.actionPhase += dt * 4.8;
-        const wave = Math.sin(this.actionPhase);
-        approach(torso, -0.08, 0, 0, blend);
-        approach(rArm, 0.92, 0, 0.25 + wave * 0.14, blend);
-        approach(rFore, 0.85 + wave * 0.15, 0, -0.18, blend);
-        approach(lArm, 0.36, 0, -0.1, blend);
-        approach(lFore, 0.68, 0, 0.12, blend);
-        approach(head, -0.05 + Math.sin(this.actionPhase * 0.5) * 0.05, headYaw, 0, blend);
-      } else if (pose === "sit-weave") {
-        // Rhythmic traditional Sumba backstrap weaving motion
-        this.actionPhase += dt * 3.2;
-        const w = Math.sin(this.actionPhase);
-        approach(torso, -0.16 + w * 0.03, 0, 0, blend);
-        approach(lArm, 0.58 + w * 0.14, 0, -0.16, blend);
-        approach(lFore, 0.92 - w * 0.16, 0, 0.22, blend);
-        approach(rArm, 0.58 - w * 0.14, 0, 0.16, blend);
-        approach(rFore, 0.92 + w * 0.16, 0, -0.22, blend);
-        approach(head, -0.24, headYaw, 0, blend);
-      } else {
-        this.actionPhase = 0;
-        approach(torso, -0.04 - breathe * 0.015, 0, 0, blend);
-        approach(lArm, 0.34, 0, -0.1, blend);
-        approach(lFore, 0.72, 0, 0.14, blend);
-        approach(rArm, 0.34, 0, 0.1, blend);
-        approach(rFore, 0.72, 0, -0.14, blend);
-        approach(head, -0.02, headYaw, 0, blend);
-      }
-      return;
-    }
-
-    // -------------------- 4. WALKING / RUNNING --------------------
+    // -------------------- 3. WALKING / RUNNING --------------------
     pelvis.position.z += (0 - pelvis.position.z) * blend;
     const moving = state.speed > 0.25;
     if (moving) {
@@ -858,7 +803,6 @@ export class SumbaCharacterRig {
       pelvis.position.y += (0.86 + Math.abs(Math.cos(this.walkPhase)) * 0.045 * amp - pelvis.position.y) * blend;
       approach(torso, -(state.sprint ? 0.14 : 0.06) * amp, -s * 0.07 * amp, 0, blend);
 
-      // Legs with natural knee bend on lift/trailing stride
       const lKnee = -Math.max(0, -s) * (state.sprint ? 0.85 : 0.45) * amp - 0.08 * amp;
       const rKnee = -Math.max(0, s) * (state.sprint ? 0.85 : 0.45) * amp - 0.08 * amp;
       approach(lThigh, s * stride, 0, 0, blend);
@@ -866,7 +810,6 @@ export class SumbaCharacterRig {
       approach(rThigh, -s * stride, 0, 0, blend);
       approach(rShin, rKnee, 0, 0, blend);
 
-      // Arms with soft elbow bend
       const baseElbow = (state.sprint ? 0.95 : 0.34) * amp;
       approach(lArm, -s * armSwing, 0, -0.07, blend);
       approach(lFore, baseElbow + Math.max(0, -s) * 0.25 * amp, 0, 0, blend);
@@ -876,24 +819,14 @@ export class SumbaCharacterRig {
       return;
     }
 
-    // -------------------- 5. STANDING IDLE / GREETING / TALKING --------------------
+    // -------------------- 4. STANDING IDLE / TALKING --------------------
     pelvis.position.y += (0.86 + breathe * 0.008 - pelvis.position.y) * blend;
     approach(lThigh, 0, 0, 0, blend);
     approach(lShin, 0, 0, 0, blend);
     approach(rThigh, 0, 0, 0, blend);
     approach(rShin, 0, 0, 0, blend);
 
-    if (state.greeting) {
-      // Polite Sumba "Tabea" greeting bow + warm right-hand wave
-      this.actionPhase += dt * 6.5;
-      const wave = Math.sin(this.actionPhase);
-      approach(torso, -0.14, 0, 0, blend);
-      approach(rArm, 1.05, 0, 0.34 + wave * 0.16, blend);
-      approach(rFore, 0.92 + wave * 0.18, 0, -0.16, blend);
-      approach(lArm, 0.32, 0, -0.08, blend);
-      approach(lFore, 0.88, 0, 0.28, blend);
-      approach(head, -0.12 + wave * 0.04, headYaw, 0, blend);
-    } else if (state.talking) {
+    if (state.talking) {
       this.actionPhase += dt * 4.4;
       const gesture = Math.sin(this.actionPhase);
       approach(torso, -0.04, 0, 0, blend);

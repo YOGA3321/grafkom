@@ -249,7 +249,7 @@ body {
   left: 50%;
   bottom: calc(14px + var(--safe-b));
   transform: translateX(-50%);
-  width: min(860px, calc(100vw - 28px));
+  width: min(780px, calc(100vw - 28px));
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);

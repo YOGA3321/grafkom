@@ -3,7 +3,6 @@ import type { VillageBuilder } from "./VillageBuilder";
 import type { DayNightSystem } from "../core/DayNightSystem";
 import type { NPCManager, NpcAgent } from "../characters/NPCManager";
 import type { CameraMode } from "../player/PlayerController";
-import type { SeatSlot, VillageSeats } from "./VillageSeats";
 
 export interface DiscoveryItem {
   id: string;
@@ -53,7 +52,6 @@ export const CULTURAL_DISCOVERIES: DiscoveryItem[] = [
 
 export type InteractionTarget =
   | { kind: "npc"; npc: NpcAgent; hint: string }
-  | { kind: "seat"; seat: SeatSlot; hint: string }
   | { kind: "lantern"; index: number; isNight: boolean; hint: string }
   | { kind: "stone"; hint: string }
   | { kind: "hearth"; houseId: number; hint: string };
@@ -84,7 +82,6 @@ export class InteractionSystem {
   constructor(
     private readonly village: VillageBuilder,
     private readonly npcs: NPCManager,
-    private readonly seats: VillageSeats,
     private readonly dayNight: DayNightSystem,
   ) {}
 
@@ -103,7 +100,6 @@ export class InteractionSystem {
     playerFeet: THREE.Vector3,
     cameraMode: CameraMode,
     dialogueOpen: boolean,
-    isSitting = false,
   ): { hintChanged: boolean; hint: string | null; loftDiscovered: DiscoveryItem | null } {
     let loftDiscovered: DiscoveryItem | null = null;
     // Automatic discovery when climbing up into the sacred loft tower (y > 5.4 m)
@@ -159,18 +155,6 @@ export class InteractionSystem {
           kind: "npc",
           npc: nearNpc,
           hint: `E — Bicara dengan ${nearNpc.profile.name} (${nearNpc.profile.role})`,
-        };
-      }
-    }
-
-    // 2b. Nearby open bamboo bench / pandan weaving mat to sit on
-    if (!next && !isSitting) {
-      const seat = this.seats.findNearestAvailableSeat(playerFeet, 2.4);
-      if (seat) {
-        next = {
-          kind: "seat",
-          seat,
-          hint: `E — Duduk di ${seat.label}`,
         };
       }
     }
@@ -256,24 +240,16 @@ export class InteractionSystem {
     return { kind: "stone", hint: "E — Amati kubur batu megalitik (Reti)" };
   }
 
-  /** Execute the current interaction; returns toast, dialogue card, or a seat to sit on. */
+  /** Execute the current interaction; returns toast or a full cultural dialogue card. */
   trigger(): {
     toast?: string;
     dialogue?: DialoguePayload;
-    seat?: SeatSlot;
     unlocked?: DiscoveryItem | null;
   } {
     const t = this.currentTarget;
     if (!t) {
       return {
-        toast: "Dekati warga adat, bangku bambu, lentera, kubur batu Reti, atau tungku rumah lalu tekan E.",
-      };
-    }
-
-    if (t.kind === "seat") {
-      return {
-        seat: t.seat,
-        toast: `Duduk di ${t.seat.label}. Tekan WASD atau 1 untuk berdiri.`,
+        toast: "Dekati warga adat, lentera bambu, kubur batu Reti, atau tungku di dalam rumah lalu tekan E.",
       };
     }
 
