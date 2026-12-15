@@ -1,0 +1,62 @@
+services:
+  # ============================================================================
+  # 1. KAMPUNG SUMBA 3D WEB APP (PRIMARY INSTANCE 1 - PORT 8201)
+  # ============================================================================
+  app1:
+    image: yogabd/kampung-sumba-3d:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sumba-3d-app1
+    restart: always
+    mem_limit: 256m
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${APP1_PORT:-8201}:80"
+    networks:
+      - sumba-3d-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/up || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # ============================================================================
+  # 2. KAMPUNG SUMBA 3D WEB APP (SECONDARY INSTANCE 2 - PORT 8202)
+  # ============================================================================
+  app2:
+    image: yogabd/kampung-sumba-3d:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sumba-3d-app2
+    restart: always
+    mem_limit: 256m
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${APP2_PORT:-8202}:80"
+    networks:
+      - sumba-3d-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/up || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+networks:
+  sumba-3d-net:
+    driver: bridge
