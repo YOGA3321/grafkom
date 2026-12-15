@@ -82,7 +82,7 @@ export class HUD {
       <div class="loading__inner">
         <div class="loading__kicker">Kampung Adat Sumba</div>
         <h1 class="loading__title">Uma Mbatangu</h1>
-        <p class="loading__sub">Menyiapkan 15 rumah adat, rumput sabana, warga adat Sumba, dan siklus siang–malam…</p>
+        <p class="loading__sub">Menyiapkan 15 rumah adat, medan sabana, warga adat Sumba, dan siklus siang–malam…</p>
         <div class="loading__bar"><div class="loading__fill"></div></div>
         <div class="loading__status"><span class="js-status">memuat aset</span><span class="js-pct">0%</span></div>
       </div>`;

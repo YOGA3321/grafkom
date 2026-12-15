@@ -6,7 +6,6 @@ import { AssetManager } from "./core/AssetManager";
 import { DayNightSystem } from "./core/DayNightSystem";
 import { VillageBuilder } from "./world/VillageBuilder";
 import { PhysicsWorld } from "./world/PhysicsWorld";
-import { GrassSystem } from "./world/GrassSystem";
 import { InteractionSystem } from "./world/InteractionSystem";
 import { NPCManager } from "./characters/NPCManager";
 import { InputSystem } from "./player/InputSystem";
@@ -29,7 +28,6 @@ if (import.meta.env.DEV) {
 
 let dayNight: DayNightSystem | null = null;
 let village: VillageBuilder | null = null;
-let grass: GrassSystem | null = null;
 let npcs: NPCManager | null = null;
 let player: PlayerController | null = null;
 let input: InputSystem | null = null;
@@ -60,7 +58,6 @@ const hud = new HUD("Uma Mbatangu", quality, {
     quality.setTier(tier);
     village?.setLampBudget(quality.settings.lampBudget);
     village?.invalidate();
-    grass?.applyQuality();
     engine.applyQuality();
   },
   onCameraMode: (mode) => {
@@ -100,18 +97,7 @@ async function boot(): Promise<void> {
   hud.setProgress(0.75, "menyiapkan fisika Rapier");
   const physics = await PhysicsWorld.create(village.terrain, village.roads, bundle.layout.houses, bundle.colliders);
 
-  hud.setProgress(0.81, "menumbuhkan rumput, alang-alang & batuan sabana");
-  grass = new GrassSystem(
-    engine.scene,
-    physics,
-    bundle.layout.houses,
-    bundle.layout.trees,
-    bundle.layout.spawn.pos,
-    village.props,
-    quality,
-  );
-
-  hud.setProgress(0.86, "menyiapkan warga adat Sumba");
+  hud.setProgress(0.84, "menyiapkan warga adat Sumba");
   npcs = new NPCManager(engine.scene, physics);
 
   hud.setProgress(0.9, "menyiapkan pencahayaan");
@@ -139,7 +125,7 @@ async function boot(): Promise<void> {
   };
 
   engine.onFrame = (dt) => {
-    if (!dayNight || !village || !player || !input || !npcs || !grass) return;
+    if (!dayNight || !village || !player || !input || !npcs) return;
 
     if (input.takeCancel()) {
       if (hud.isDialogueOpen) hud.closeDialogue();
@@ -175,7 +161,6 @@ async function boot(): Promise<void> {
 
     player.update(dt);
     physics.step(dt);
-    grass.update(dt, player.feet);
     npcs.update(dt, player.feet);
     village.update(engine.camera, dt, player.feet);
     dayNight.setIndoor(village.isInside ? 1 : 0, dt);
@@ -222,7 +207,6 @@ async function boot(): Promise<void> {
       player,
       physics,
       village,
-      grass,
       npcs,
       interactions,
       dayNight,

@@ -123,7 +123,6 @@ export class VillageBuilder {
   readonly group = new THREE.Group();
   readonly terrain: THREE.Mesh;
   readonly roads: THREE.Mesh;
-  readonly props: THREE.Mesh;
   readonly houses: HousePlacement[];
   readonly interactables: THREE.Object3D[] = [];
 
@@ -202,7 +201,6 @@ export class VillageBuilder {
     propsMesh.receiveShadow = true;
     propsMesh.frustumCulled = true;
     this.group.add(propsMesh);
-    this.props = propsMesh;
     this.interactables.push(propsMesh);
 
     // -------- lentera jalan (emissive malam)
