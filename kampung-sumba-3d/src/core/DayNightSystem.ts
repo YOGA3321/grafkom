@@ -80,6 +80,7 @@ export class DayNightSystem {
   private readonly sunDir = new THREE.Vector3();
   private lastShadowPos = new THREE.Vector3(1e9, 0, 0);
   private lastSunAngle = 99;
+  private shadowTick = 0;
   private nightFactor = 0;
   private indoor = 0;
   private elapsed = 0;
@@ -231,10 +232,17 @@ export class DayNightSystem {
     this.sunDir.set(Math.cos(hourAngle), Math.sin(hourAngle) * 0.94, 0.38).normalize();
 
     const sunAngleDeg = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(this.sunDir.y, -1, 1)));
-    const moved = this.lastShadowPos.distanceToSquared(playerPos) > 12.25;
-    const sunMoved = Math.abs(sunAngleDeg - this.lastSunAngle) > 2;
+    const moved = this.lastShadowPos.distanceToSquared(playerPos) > 2.25;
+    const sunMoved = Math.abs(sunAngleDeg - this.lastSunAngle) > 1;
     if (moved || sunMoved) {
       this.updateShadow(playerPos, sunAngleDeg);
+    } else {
+      const interval = this.quality.tier === "low" ? 0.05 : 0;
+      this.shadowTick += dt;
+      if (this.shadowTick >= interval) {
+        this.shadowTick = 0;
+        this.sunLight.shadow.needsUpdate = true;
+      }
     }
 
     this.nightFactor = THREE.MathUtils.smoothstep(-this.sunDir.y, 0.02, 0.35);
