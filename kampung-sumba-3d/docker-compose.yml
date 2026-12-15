@@ -4,9 +4,6 @@ services:
   # ============================================================================
   app1:
     image: yogabd/kampung-sumba-3d:latest
-    build:
-      context: .
-      dockerfile: Dockerfile
     container_name: sumba-3d-app1
     restart: always
     mem_limit: 256m
@@ -33,9 +30,6 @@ services:
   # ============================================================================
   app2:
     image: yogabd/kampung-sumba-3d:latest
-    build:
-      context: .
-      dockerfile: Dockerfile
     container_name: sumba-3d-app2
     restart: always
     mem_limit: 256m
