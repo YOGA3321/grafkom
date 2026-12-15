@@ -10,7 +10,7 @@ Eksplorasi WebGL 3D interaktif perkampungan adat Sumba di atas **Three.js r186 +
 | Interior HD | Satu mesh 54k tris di-precompile saat loading, dipindah ke rumah terdekat; zona 2 + histeresis (aktif <16 m, tetap aktif <10.5 m, lepas >19 m) |
 | Siklus 24 jam | `DayNightSystem` (Neutral tone mapping): kubah langit shader, bintang, 10 keyframe warna, IBL PMREM sekali saat loading, bayangan "texel-snapped" yang hanya update tiap 1.5 m / 1° |
 | Lentera malam | Emissive + sprite glow aditif di tiap titik lentera + 1 PointLight hangat yang mengikuti lentera terdekat |
-| Fisika | Rapier trimesh terrain + proxy collider per rumah (lantai, 4 dinding dengan pintu, ramp beranda, ramp tangga belakang, dek, loteng dengan hatch) |
+| Fisika | Rapier trimesh terrain + jalan + **props batu/tiang/tembok** (termasuk tiang lentera) + collider silinder batang pohon; dekorasi memakai grup terpisah agar diabaikan raycast tanah + proxy collider per rumah (lantai, 4 dinding dengan pintu, ramp beranda, ramp tangga belakang, dek, loteng dengan hatch) |
 | Player | Kinematic character controller: jalan/lari/lompat, autostep, slope 58°, panjat loteng (ladder zone 1.0 → 6.2 m) |
 | Interaksi | Raycast 3.4 m ke lentera/kubur batu, tombol `E`, toast edukasi (hook untuk misi lanjutan) |
 | Mobile | Joystick kiri, touch-look kanan, tombol LARI/LONCAT/E ≥ 48 px, HUD naik otomatis di atas dock |

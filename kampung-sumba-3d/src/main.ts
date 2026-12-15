@@ -95,7 +95,14 @@ async function boot(): Promise<void> {
   village.setLampBudget(quality.settings.lampBudget);
 
   hud.setProgress(0.75, "menyiapkan fisika Rapier");
-  const physics = await PhysicsWorld.create(village.terrain, village.roads, bundle.layout.houses, bundle.colliders);
+  const physics = await PhysicsWorld.create({
+    terrain: village.terrain,
+    roads: village.roads,
+    props: village.props,
+    houses: bundle.layout.houses,
+    colliders: bundle.colliders,
+    decorativeColliders: village.decorativeColliders,
+  });
 
   hud.setProgress(0.84, "menyiapkan warga adat Sumba");
   npcs = new NPCManager(engine.scene, physics);

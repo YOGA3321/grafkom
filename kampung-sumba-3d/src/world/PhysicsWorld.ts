@@ -1,11 +1,22 @@
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
-import type { CollidersFile, HousePlacement } from "../types";
+import type { CollidersFile, CylinderCollider, HousePlacement } from "../types";
 
 export interface LadderZone {
   min: THREE.Vector3;
   max: THREE.Vector3;
   house: HousePlacement;
+}
+
+export interface PhysicsWorldInput {
+  terrain: THREE.Object3D;
+  roads: THREE.Object3D;
+  /** Mesh gabungan kubur batu, tiang batu, dan tembok (sudah di-bake ke ruang dunia). */
+  props: THREE.Object3D;
+  houses: HousePlacement[];
+  colliders: CollidersFile;
+  /** Collider silinder tambahan (batang pohon). */
+  decorativeColliders?: CylinderCollider[];
 }
 
 interface Box {
@@ -33,10 +44,16 @@ function toThreeBox(min: [number, number, number], max: [number, number, number]
 }
 
 /**
- * Rapier3D: trimesh terrain + proxy collider per rumah (lantai, 4 dinding dengan
- * pintu depan, tangga beranda, tangga belakang, dek, loteng) + character controller.
+ * Rapier3D: trimesh terrain + jalan + props (kubur batu/tiang/tembok) + silinder
+ * batang pohon + proxy collider per rumah (lantai, 4 dinding
+ * dengan pintu depan, tangga beranda, tangga belakang, dek, loteng) + character controller.
  */
 export class PhysicsWorld {
+  /** Dekorasi solid untuk pemain, tapi diabaikan raycast ketinggian tanah. */
+  private static readonly DECOR_GROUP = 0x0002ffff;
+  /** Query raycast tanah: hanya collider grup 1 (terrain, jalan, rumah). */
+  private static readonly GROUND_RAY_GROUP = 0xffff0001;
+
   readonly world: RAPIER.World;
   readonly ladderZones: LadderZone[] = [];
 
@@ -64,26 +81,24 @@ export class PhysicsWorld {
     );
   }
 
-  static async create(
-    terrain: THREE.Object3D,
-    roads: THREE.Object3D,
-    houses: HousePlacement[],
-    colliders: CollidersFile,
-  ): Promise<PhysicsWorld> {
+  static async create(input: PhysicsWorldInput): Promise<PhysicsWorld> {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     world.timestep = 1 / 60;
     const physics = new PhysicsWorld(world);
-    physics.buildTerrain(terrain);
-    physics.buildTerrain(roads);
-    physics.buildHouses(houses, colliders);
+    physics.buildStaticMesh(input.terrain);
+    physics.buildStaticMesh(input.roads);
+    // props batu/tiang/tembok: satu trimesh statis, ditandai sebagai dekorasi
+    physics.buildStaticMesh(input.props, true);
+    physics.buildCylinders(input.decorativeColliders ?? []);
+    physics.buildHouses(input.houses, input.colliders);
     world.step();
     return physics;
   }
 
-  private buildTerrain(terrainObj: THREE.Object3D): void {
-    terrainObj.updateWorldMatrix(true, false);
-    terrainObj.traverse((child) => {
+  private buildStaticMesh(obj: THREE.Object3D, decorative = false): void {
+    obj.updateWorldMatrix(true, false);
+    obj.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh || !mesh.geometry) return;
       const geo = mesh.geometry as THREE.BufferGeometry;
@@ -103,9 +118,24 @@ export class PhysicsWorld {
       const indices = new Uint32Array(index.count);
       for (let i = 0; i < index.count; i++) indices[i] = index.getX(i);
 
+      const desc = RAPIER.ColliderDesc.trimesh(verts, indices).setFriction(0.9);
+      if (decorative) desc.setCollisionGroups(PhysicsWorld.DECOR_GROUP);
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-      this.world.createCollider(RAPIER.ColliderDesc.trimesh(verts, indices).setFriction(0.9), body);
+      this.world.createCollider(desc, body);
     });
+  }
+
+  /** Tiang lentera & batang pohon sebagai silinder solid. */
+  private buildCylinders(specs: CylinderCollider[]): void {
+    if (!specs.length) return;
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    for (const s of specs) {
+      const desc = RAPIER.ColliderDesc.cylinder(Math.max(0.02, s.height / 2), Math.max(0.03, s.radius))
+        .setTranslation(s.x, s.y, s.z)
+        .setFriction(0.8)
+        .setCollisionGroups(PhysicsWorld.DECOR_GROUP);
+      this.world.createCollider(desc, body);
+    }
   }
 
   private addRamp(
@@ -312,10 +342,18 @@ export class PhysicsWorld {
     }
   }
 
-  /** Cari tinggi tanah di (x,z) dengan raycast dari langit (mengabaikan pemain). */
+  /** Cari tinggi tanah di (x,z) dengan raycast dari langit (mengabaikan pemain & dekorasi). */
   groundHeight(x: number, z: number): number {
     const ray = new RAPIER.Ray({ x, y: 300, z }, { x: 0, y: -1, z: 0 });
-    const hit = this.world.castRay(ray, 400, true, undefined, undefined, this.playerCollider, this.playerBody);
+    const hit = this.world.castRay(
+      ray,
+      400,
+      true,
+      undefined,
+      PhysicsWorld.GROUND_RAY_GROUP,
+      this.playerCollider,
+      this.playerBody,
+    );
     return hit ? 300 - hit.timeOfImpact : 0;
   }
 

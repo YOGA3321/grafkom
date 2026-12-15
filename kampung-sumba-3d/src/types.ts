@@ -30,6 +30,15 @@ export interface CollidersFile {
   parts: Record<string, BoxDef>;
 }
 
+/** Collider silinder dekoratif (batang pohon) dalam ruang dunia. */
+export interface CylinderCollider {
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  height: number;
+}
+
 export interface AssetBundle {
   gltfs: Map<string, import("three/examples/jsm/loaders/GLTFLoader.js").GLTF>;
   layout: VillageLayout;

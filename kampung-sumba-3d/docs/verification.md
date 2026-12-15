@@ -56,6 +56,26 @@ titik lentera menyala di jalan melingkar.
 | Panjat loteng | y 1.05 → **6.68** lewat ladder zone, lalu mendarat di loteng **y 6.26**, `grounded` |
 | Jatuh dari ketinggian | tidak tembus terrain (trimesh Rapier) |
 
+## Collider dekorasi (kubur batu, tiang, pohon)
+
+Sebelumnya `environment_props.glb` (kubur batu, tiang batu, tembok) dan pohon tidak punya
+collider, sehingga pemain bisa menembusnya. Sekarang:
+
+| Uji | Hasil |
+|---|---|
+| `environment_props` | 1 trimesh statis, 5.748 triangle, collider tepat di geometry visual (mesh ter-bake) |
+| Tiang lentera | sudah bagian dari `environment_props` (tiang + palang), jadi ikut solid lewat trimesh — tidak ada tiang prosedural tambahan |
+| Batang pohon | 25 silinder (r ≈ 0,42 × skala) dihitung dari verteks bawah geometry ter-bake |
+| Jalan menembus kubur batu (13,6 / 13,2) | berhenti di z 12,20 (sebelumnya tembus ke 11,6) |
+| Jalan menembus tiang batu (−27,7 / 26,8) | berhenti di z 27,24 (0,44 m dari pusat) |
+| Jalan menembus tiang lentera (−60,8 / 20,3) | berhenti di z 20,42 (tidak tembus) |
+| Jalan menembus batang pohon | berhenti 0,91 m dari pusat batang, tidak tembus |
+| `groundHeight()` (spawn & NPC) | tetap 0,12 di spawn, offset Y semua NPC 0 → tidak ada yang "naik" ke atas kubur batu |
+| Navigasi rumah | ramp beranda tetap bisa dinaiki (z 10 → 6,01, y 1,12) |
+
+Dekorasi memakai `InteractionGroups` 0x0002ffff, dan raycast `groundHeight()` memakai
+0xffff0001 sehingga hanya terrain/jalan/rumah yang dihitung sebagai tanah.
+
 ## Mobile (emulasi 390×844, touch 5 titik)
 
 | Cek | Hasil |

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { AssetBundle, HousePlacement, TreePlacement } from "../types";
+import type { AssetBundle, CylinderCollider, HousePlacement, TreePlacement } from "../types";
 import type { QualityManager } from "../core/QualityManager";
 import type { ModelKey } from "../core/AssetManager";
 
@@ -123,6 +123,10 @@ export class VillageBuilder {
   readonly group = new THREE.Group();
   readonly terrain: THREE.Mesh;
   readonly roads: THREE.Mesh;
+  /** Mesh gabungan kubur batu, tiang, dan tembok (sudah di-bake ke ruang dunia). */
+  readonly props: THREE.Mesh;
+  /** Silinder solid untuk batang pohon; dikirim ke PhysicsWorld. */
+  readonly decorativeColliders: CylinderCollider[] = [];
   readonly houses: HousePlacement[];
   readonly interactables: THREE.Object3D[] = [];
 
@@ -201,6 +205,7 @@ export class VillageBuilder {
     propsMesh.receiveShadow = true;
     propsMesh.frustumCulled = true;
     this.group.add(propsMesh);
+    this.props = propsMesh;
     this.interactables.push(propsMesh);
 
     // -------- lentera jalan (emissive malam)
@@ -369,7 +374,6 @@ export class VillageBuilder {
     this.group.add(this.lanternGlow);
     this.lanternPositions.push(...pts);
     this.setupLanternToggle(root as THREE.Mesh);
-    this.buildLanternPosts();
   }
 
   /**
@@ -515,48 +519,6 @@ export class VillageBuilder {
     this.invalidate();
   }
 
-  /**
-   * Tiang lentera prosedural: mesh lentera di GLB hanya berisi bola kaca,
-   * tanpa tiang, jadi bola tampak melayang. Tiang + dudukan dibuat di sini,
-   * tingginya mengikuti permukaan terrain di bawah tiap bola.
-   */
-  private buildLanternPosts(): void {
-    if (!this.lanternPositions.length || !this.terrain) return;
-    const ray = new THREE.Raycaster();
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x3a2a19, roughness: 0.94, metalness: 0 });
-    const capMat = new THREE.MeshStandardMaterial({ color: 0x241a10, roughness: 0.85, metalness: 0 });
-    const postGeo = new THREE.CylinderGeometry(0.05, 0.08, 1, 6, 1);
-    const capGeo = new THREE.CylinderGeometry(0.14, 0.09, 0.08, 8);
-    const n = this.lanternPositions.length;
-    const posts = new THREE.InstancedMesh(postGeo, postMat, n);
-    const caps = new THREE.InstancedMesh(capGeo, capMat, n);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const s = new THREE.Vector3(1, 1, 1);
-    const p = new THREE.Vector3();
-    const down = new THREE.Vector3(0, -1, 0);
-    this.lanternPositions.forEach((pt, i) => {
-      ray.set(new THREE.Vector3(pt.x, pt.y + 6, pt.z), down);
-      const hit = ray.intersectObject(this.terrain!, false)[0];
-      const ground = hit ? hit.point.y : 0;
-      const h = Math.max(0.8, pt.y - ground);
-      p.set(pt.x, ground + h / 2 - 0.04, pt.z);
-      s.set(1, h, 1);
-      posts.setMatrixAt(i, m.compose(p, q, s));
-      p.set(pt.x, pt.y - 0.07, pt.z);
-      s.set(1, 1, 1);
-      caps.setMatrixAt(i, m.compose(p, q, s));
-    });
-    posts.instanceMatrix.needsUpdate = true;
-    caps.instanceMatrix.needsUpdate = true;
-    posts.castShadow = true;
-    posts.receiveShadow = true;
-    posts.frustumCulled = false;
-    caps.receiveShadow = true;
-    caps.frustumCulled = false;
-    this.group.add(posts, caps);
-  }
-
   /** Batasi jumlah lampu jalan aktif sesuai preset kualitas. */
   setLampBudget(n: number): void {
     this.lampBudget = Math.max(0, Math.min(this.lanternSpots.length, n));
@@ -581,6 +543,54 @@ export class VillageBuilder {
     this.scaleOne.set(1, 1, 1);
     inst.instanceMatrix.needsUpdate = true;
     this.group.add(inst);
+    this.recordTreeColliders(inst, trees);
+  }
+
+  /**
+   * Batang pohon ikut dijadikan collider. Geometri GLB pohon sudah di-bake ke
+   * ruang dunia (termasuk offset node-nya), jadi pusat batang dicari dari
+   * verteks bagian bawah geometri, bukan dari posisi layout.
+   */
+  private recordTreeColliders(inst: THREE.InstancedMesh, trees: TreePlacement[]): void {
+    const pos = inst.geometry.attributes.position as THREE.BufferAttribute | undefined;
+    if (!pos || !trees.length) return;
+    inst.geometry.computeBoundingBox();
+    const bb = inst.geometry.boundingBox;
+    if (!bb) return;
+
+    const height = bb.max.y - bb.min.y;
+    const trunkTop = bb.min.y + height * 0.28;
+    const v = new THREE.Vector3();
+    let sx = 0;
+    let sz = 0;
+    let count = 0;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      if (v.y > trunkTop) continue;
+      sx += v.x;
+      sz += v.z;
+      count++;
+    }
+    if (!count) return;
+    const cx = sx / count;
+    const cz = sz / count;
+    const trunkHeight = Math.min(2.8, height * 0.4);
+
+    const m = new THREE.Matrix4();
+    const center = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    for (let i = 0; i < trees.length; i++) {
+      inst.getMatrixAt(i, m);
+      center.set(cx, bb.min.y + trunkHeight / 2, cz).applyMatrix4(m);
+      scale.setFromMatrixScale(m);
+      this.decorativeColliders.push({
+        x: center.x,
+        y: center.y,
+        z: center.z,
+        radius: 0.42 * scale.x,
+        height: trunkHeight * scale.y,
+      });
+    }
   }
 
   get interiorVisible(): boolean {
