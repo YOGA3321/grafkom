@@ -77,6 +77,7 @@ export class PhysicsWorld {
     physics.buildTerrain(terrain);
     physics.buildTerrain(roads);
     physics.buildHouses(houses, colliders);
+    world.step();
     return physics;
   }
 
@@ -311,11 +312,26 @@ export class PhysicsWorld {
     }
   }
 
-  /** Cari tinggi tanah di (x,z) dengan raycast dari langit. */
+  /** Cari tinggi tanah di (x,z) dengan raycast dari langit (mengabaikan pemain). */
   groundHeight(x: number, z: number): number {
     const ray = new RAPIER.Ray({ x, y: 300, z }, { x: 0, y: -1, z: 0 });
-    const hit = this.world.castRay(ray, 400, true);
+    const hit = this.world.castRay(ray, 400, true, undefined, undefined, this.playerCollider, this.playerBody);
     return hit ? 300 - hit.timeOfImpact : 0;
+  }
+
+  /** Raycast kamera TPS agar tidak menembus dinding/lantai/atap; mengembalikan jarak aman atau null. */
+  raycastCamera(from: THREE.Vector3, to: THREE.Vector3): number | null {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.01) return null;
+    const ray = new RAPIER.Ray(
+      { x: from.x, y: from.y, z: from.z },
+      { x: dx / dist, y: dy / dist, z: dz / dist },
+    );
+    const hit = this.world.castRay(ray, dist, true, undefined, undefined, this.playerCollider, this.playerBody);
+    return hit ? hit.timeOfImpact : null;
   }
 
   /** Gerakkan capsule pemain; mengembalikan posisi kaki baru. */
