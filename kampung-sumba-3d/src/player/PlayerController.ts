@@ -34,6 +34,9 @@ export class PlayerController {
   private jumpBuffer = 0;
   private coyote = 0;
   private tpsDistance = 4.2;
+  private tpsArmDist = 4.2;
+  private tpsPivotOffset = 1.42;
+  private tpsAvatarHidden = false;
   private birdDistance = 24;
   private birdPitch = 0.88; // ~50° aerial angle showing village layout + player attire
   private pulseTime = 0;
@@ -51,6 +54,7 @@ export class PlayerController {
 
   // Reusable scratch vectors (zero per-frame GC allocations)
   private readonly desiredMove = new THREE.Vector3();
+  private readonly camDir = new THREE.Vector3();
   private readonly camTargetPos = new THREE.Vector3();
   private readonly camCurrentPos = new THREE.Vector3();
   private readonly camLookAt = new THREE.Vector3();
@@ -136,14 +140,19 @@ export class PlayerController {
     this.mode = next;
     if (prev === "fps") {
       this.camCurrentPos.copy(this.camera.position);
-      this.camCurrentLook.set(this.feet.x, this.feet.y + 1.35, this.feet.z);
+      this.camCurrentLook.set(this.feet.x, this.feet.y + 1.42, this.feet.z);
     }
     if (next === "tps") {
-      this.pitch = THREE.MathUtils.clamp(this.pitch, -0.78, 0.35);
-      if (Math.abs(this.pitch) < 0.05) this.pitch = -0.22;
+      this.pitch = THREE.MathUtils.clamp(this.pitch, -0.78, 0.62);
+      if (Math.abs(this.pitch) < 0.05) this.pitch = -0.26;
+      this.tpsArmDist = prev === "fps" ? 0.65 : this.tpsDistance;
+      this.tpsAvatarHidden = false;
+      this.snapCam = prev !== "fps";
     } else if (next === "fps") {
       this.pitch = THREE.MathUtils.clamp(this.pitch, -1.2, 1.2);
       this.snapCam = true;
+    } else {
+      this.snapCam = false;
     }
     this.applyModeState();
   }
@@ -173,6 +182,7 @@ export class PlayerController {
   }
 
   private applyModeState(): void {
+    this.tpsAvatarHidden = false;
     this.avatarGroup.visible = this.mode !== "fps";
     this.birdRing.visible = this.mode === "bird";
     this.input.setFreeCursorMode(this.mode === "bird");
@@ -210,47 +220,72 @@ export class PlayerController {
     this.snapCam = false;
 
     if (this.mode === "tps") {
-      this.pivot.set(this.feet.x, this.feet.y + 1.48, this.feet.z);
+      // 1. Pastikan pivot tidak pernah menembus langit-langit/atap miring rendah (mis. tepi dek belakang)
+      const waistOffset = 0.45;
+      const defaultPivotOffset = 1.42;
+      let targetPivotOffset = defaultPivotOffset;
+      const ceilToi = this.physics.probeCameraCeiling(
+        this.feet.x,
+        this.feet.y + waistOffset,
+        this.feet.z,
+        defaultPivotOffset - waistOffset + 0.25,
+        0.18,
+      );
+      if (ceilToi !== null) {
+        const safeOffset = waistOffset + Math.max(0.08, ceilToi - 0.06);
+        targetPivotOffset = Math.min(defaultPivotOffset, safeOffset);
+      }
+      if (smooth >= 1 || targetPivotOffset < this.tpsPivotOffset) {
+        this.tpsPivotOffset = targetPivotOffset;
+      } else {
+        this.tpsPivotOffset += (targetPivotOffset - this.tpsPivotOffset) * Math.min(1, dt * 10);
+      }
+
+      this.pivot.set(this.feet.x, this.feet.y + this.tpsPivotOffset, this.feet.z);
+
+      // 2. Arah orbit bola murni dari pivot (menjaga sudut pitch tetap konsisten saat kamera mendekat)
       const cp = Math.cos(this.pitch);
       const sp = Math.sin(this.pitch);
       const sy = Math.sin(this.yaw);
       const cy = Math.cos(this.yaw);
+      this.camDir.set(sy * cp, -sp, cy * cp).normalize();
 
-      // Desired camera behind player along yaw/pitch
-      const ox = sy * cp * this.tpsDistance;
-      const oy = -sp * this.tpsDistance + 0.35;
-      const oz = cy * cp * this.tpsDistance;
-      this.camTargetPos.set(this.pivot.x + ox, this.pivot.y + oy, this.pivot.z + oz);
+      // 3. Sphere-cast + raycast dari pivot (TANPA groundHeight Y=300 yang dulu menjebak kamera di atas loteng/atap!)
+      const safeDist = this.physics.castCameraArm(this.pivot, this.camDir, this.tpsDistance, 0.22);
 
-      // Prevent camera from clipping through house walls, roofs, or terrain
-      const hitToi = this.physics.raycastCamera(this.pivot, this.camTargetPos);
-      if (hitToi !== null) {
-        const fullDist = this.pivot.distanceTo(this.camTargetPos);
-        const safeDist = Math.max(0.85, hitToi - 0.28);
-        if (safeDist < fullDist && fullDist > 0.01) {
-          const ratio = safeDist / fullDist;
-          this.camTargetPos.lerpVectors(this.pivot, this.camTargetPos, ratio);
-        }
+      // Asymmetric spring-arm: tarik masuk instan saat kena dinding/lantai/loteng/atap, ulur halus saat ruang terbuka
+      if (smooth >= 1 || safeDist <= this.tpsArmDist) {
+        this.tpsArmDist = safeDist;
+      } else {
+        this.tpsArmDist += (safeDist - this.tpsArmDist) * Math.min(1, dt * 8.5);
       }
 
-      // Keep camera slightly above terrain
-      const camGround = this.physics.groundHeight(this.camTargetPos.x, this.camTargetPos.z);
-      if (this.camTargetPos.y < camGround + 0.35) {
-        this.camTargetPos.y = camGround + 0.35;
-      }
+      const armDist = Math.max(0.06, this.tpsArmDist);
+      this.camCurrentPos.copy(this.pivot).addScaledVector(this.camDir, armDist);
+      this.camCurrentLook.copy(this.pivot);
 
-      this.camLookAt.set(this.feet.x, this.feet.y + 1.38, this.feet.z);
-    } else {
-      // Bird's-Eye Perspective (elevated aerial view tracking controlled character)
-      const horiz = Math.cos(this.birdPitch) * this.birdDistance;
-      const height = Math.sin(this.birdPitch) * this.birdDistance;
-      this.camTargetPos.set(
-        this.feet.x + Math.sin(this.yaw) * horiz,
-        this.feet.y + 1.2 + height,
-        this.feet.z + Math.cos(this.yaw) * horiz,
-      );
-      this.camLookAt.set(this.feet.x, this.feet.y + 0.95, this.feet.z);
+      // Sembunyikan mesh kepala/badan sementara bila kamera terdesak sangat dekat (< 0.48 m) ke dinding
+      if (!this.tpsAvatarHidden && armDist < 0.48) {
+        this.tpsAvatarHidden = true;
+      } else if (this.tpsAvatarHidden && armDist > 0.58) {
+        this.tpsAvatarHidden = false;
+      }
+      this.avatarGroup.visible = !this.tpsAvatarHidden;
+
+      this.camera.position.copy(this.camCurrentPos);
+      this.camera.lookAt(this.camCurrentLook);
+      return;
     }
+
+    // Bird's-Eye Perspective (elevated aerial view tracking controlled character)
+    const horiz = Math.cos(this.birdPitch) * this.birdDistance;
+    const height = Math.sin(this.birdPitch) * this.birdDistance;
+    this.camTargetPos.set(
+      this.feet.x + Math.sin(this.yaw) * horiz,
+      this.feet.y + 1.2 + height,
+      this.feet.z + Math.cos(this.yaw) * horiz,
+    );
+    this.camLookAt.set(this.feet.x, this.feet.y + 0.95, this.feet.z);
 
     if (smooth >= 1) {
       this.camCurrentPos.copy(this.camTargetPos);
@@ -276,9 +311,9 @@ export class PlayerController {
         this.birdDistance = THREE.MathUtils.clamp(this.birdDistance + zoom * 2.4, 11, 46);
       }
     } else if (this.mode === "tps") {
-      this.pitch = THREE.MathUtils.clamp(this.pitch - look.y * sens, -0.82, 0.45);
+      this.pitch = THREE.MathUtils.clamp(this.pitch - look.y * sens, -0.82, 0.62);
       if (zoom !== 0) {
-        this.tpsDistance = THREE.MathUtils.clamp(this.tpsDistance + zoom * 0.45, 2.5, 7.2);
+        this.tpsDistance = THREE.MathUtils.clamp(this.tpsDistance + zoom * 0.45, 2.2, 7.2);
       }
     } else {
       this.pitch -= look.y * sens;
@@ -377,7 +412,8 @@ export class PlayerController {
     this.vy = 0;
     this.yaw = this.spawnYaw;
     this.avatarYaw = this.spawnYaw;
-    this.pitch = this.mode === "tps" ? -0.22 : -0.02;
+    this.pitch = this.mode === "tps" ? -0.26 : -0.02;
+    this.tpsArmDist = this.tpsDistance;
     this.snapCam = true;
     this.syncAvatar(0);
     this.syncCamera(0, 1);

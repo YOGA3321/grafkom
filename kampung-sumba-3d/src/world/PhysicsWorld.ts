@@ -49,10 +49,17 @@ function toThreeBox(min: [number, number, number], max: [number, number, number]
  * dengan pintu depan, tangga beranda, tangga belakang, dek, loteng) + character controller.
  */
 export class PhysicsWorld {
-  /** Dekorasi solid untuk pemain, tapi diabaikan raycast ketinggian tanah. */
+  /** Grup pemain: bertumbukan dengan dunia (0x0001) & dekorasi (0x0002), mengabaikan collider khusus kamera (0x0004). */
+  private static readonly PLAYER_GROUP = 0x00010003;
+  /** Dekorasi solid untuk pemain & kamera, tapi diabaikan raycast ketinggian tanah. */
   private static readonly DECOR_GROUP = 0x0002ffff;
-  /** Query raycast tanah: hanya collider grup 1 (terrain, jalan, rumah). */
+  /** Collider atap & menara khusus kamera TPS (tidak mengganggu gerak pemain/tangga maupun raycast tanah). */
+  private static readonly CAMERA_ROOF_GROUP = 0x00040008;
+  /** Query kamera TPS: mengecek dunia (0x0001), dekorasi (0x0002), dan atap/menara rumah (0x0004). */
+  private static readonly CAMERA_QUERY_GROUP = 0x00080007;
+  /** Query raycast tanah: hanya collider grup 1 (terrain, jalan, lantai rumah). */
   private static readonly GROUND_RAY_GROUP = 0xffff0001;
+  private static readonly IDENTITY_ROT = { x: 0, y: 0, z: 0, w: 1 };
 
   readonly world: RAPIER.World;
   readonly ladderZones: LadderZone[] = [];
@@ -60,6 +67,8 @@ export class PhysicsWorld {
   private readonly controller: RAPIER.KinematicCharacterController;
   private readonly playerBody: RAPIER.RigidBody;
   private readonly playerCollider: RAPIER.Collider;
+  private readonly camProbeBall = new RAPIER.Ball(0.22);
+  private readonly ceilProbeBall = new RAPIER.Ball(0.18);
   private accumulator = 0;
   private readonly fixed = 1 / 60;
 
@@ -76,7 +85,9 @@ export class PhysicsWorld {
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 3, 0),
     );
     this.playerCollider = world.createCollider(
-      RAPIER.ColliderDesc.capsule(0.6, 0.34).setFriction(0.2),
+      RAPIER.ColliderDesc.capsule(0.6, 0.34)
+        .setFriction(0.2)
+        .setCollisionGroups(PhysicsWorld.PLAYER_GROUP),
       this.playerBody,
     );
   }
@@ -172,6 +183,80 @@ export class PhysicsWorld {
     );
   }
 
+  /** Bidang miring atap sepanjang sumbu Z (depan/belakang) khusus penahan kamera TPS. */
+  private addCameraRoofSlopeZ(
+    body: RAPIER.RigidBody,
+    widthX: number,
+    z0: number,
+    y0: number,
+    z1: number,
+    y1: number,
+    thickness = 0.12,
+  ): void {
+    const dz = z1 - z0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dz, dy);
+    const angle = Math.atan2(dy, -dz);
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle);
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(widthX / 2, thickness / 2, len / 2)
+        .setTranslation(0, (y0 + y1) / 2, (z0 + z1) / 2)
+        .setRotation(q)
+        .setCollisionGroups(PhysicsWorld.CAMERA_ROOF_GROUP),
+      body,
+    );
+  }
+
+  /** Bidang miring atap sepanjang sumbu X (kanan/kiri) khusus penahan kamera TPS. */
+  private addCameraRoofSlopeX(
+    body: RAPIER.RigidBody,
+    depthZ: number,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    thickness = 0.12,
+  ): void {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle);
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(len / 2, thickness / 2, depthZ / 2)
+        .setTranslation((x0 + x1) / 2, (y0 + y1) / 2, 0)
+        .setRotation(q)
+        .setCollisionGroups(PhysicsWorld.CAMERA_ROOF_GROUP),
+      body,
+    );
+  }
+
+  /**
+   * 8 bidang miring atap Uma Mbatangu (4 lereng bawah + 4 menara atas + penutup puncak)
+   * sesuai profil rangka bambu dalam, agar kamera TPS tidak pernah menembus atap/rangka.
+   */
+  private addHouseRoofCameraColliders(body: RAPIER.RigidBody): void {
+    // 1. Lereng atap bawah (dari cucuran beranda Y≈2.15 menuju pangkal menara Y≈4.85)
+    this.addCameraRoofSlopeZ(body, 11.6, 7.25, 2.15, 1.95, 4.80);
+    this.addCameraRoofSlopeZ(body, 11.6, -7.25, 2.15, -1.95, 4.80);
+    this.addCameraRoofSlopeX(body, 12.6, 7.80, 2.20, 2.20, 4.90);
+    this.addCameraRoofSlopeX(body, 12.6, -7.80, 2.20, -2.20, 4.90);
+
+    // 2. Menara atap tengah di atas loteng (Y≈4.75 menuju puncak menara Y≈12.50)
+    this.addCameraRoofSlopeZ(body, 5.1, 2.25, 4.75, 0.65, 12.50);
+    this.addCameraRoofSlopeZ(body, 5.1, -2.25, 4.75, -0.65, 12.50);
+    this.addCameraRoofSlopeX(body, 4.5, 2.55, 4.80, 1.25, 12.50);
+    this.addCameraRoofSlopeX(body, 4.5, -2.55, 4.80, -1.25, 12.50);
+
+    // 3. Penutup bubungan puncak menara
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(1.35, 0.1, 0.7)
+        .setTranslation(0, 12.45, 0)
+        .setCollisionGroups(PhysicsWorld.CAMERA_ROOF_GROUP),
+      body,
+    );
+  }
+
   private buildHouses(houses: HousePlacement[], colliders: CollidersFile): void {
     const parts = colliders.parts;
     const floor = parts.floor ? toThreeBox(parts.floor.min, parts.floor.max) : null;
@@ -233,8 +318,34 @@ export class PhysicsWorld {
             new THREE.Vector3(rightHalf, hy, t),
           );
         }
-        // meja huruf U di tengah rumah (tidak bisa ditembus)
-        this.addBox(body, new THREE.Vector3(cx, 1.55, cz), new THREE.Vector3(1.9, 0.55, 1.7), 0.7);
+        // Meja bambu huruf U asli (3 lengan terpisah; bagian tengah X∈[-1.15,1.15], Z∈[-1.75,1.05] terbuka & bisa diinjak)
+        // Lengan depan (+Z, di depan pintu masuk, tinggi meja Y=1.00..1.90)
+        this.addBox(body, new THREE.Vector3(0, 1.45, 1.535), new THREE.Vector3(2.22, 0.45, 0.485), 0.7);
+        // Lengan kiri (-X) & kanan (+X)
+        this.addBox(body, new THREE.Vector3(-1.685, 1.45, -0.45), new THREE.Vector3(0.535, 0.45, 1.50), 0.7);
+        this.addBox(body, new THREE.Vector3(1.685, 1.45, -0.45), new THREE.Vector3(0.535, 0.45, 1.50), 0.7);
+
+        // 4 pilar utama (Kambaniru) dari lantai panggung hingga dasar loteng (Y=1.00..6.13)
+        const pillarCoords: Array<[number, number]> = [
+          [-1.7, -1.5],
+          [1.7, -1.5],
+          [-1.7, 1.5],
+          [1.7, 1.5],
+        ];
+        for (const [px, pz] of pillarCoords) {
+          this.world.createCollider(
+            RAPIER.ColliderDesc.cylinder(2.55, 0.24)
+              .setTranslation(px, 3.56, pz)
+              .setFriction(0.8),
+            body,
+          );
+        }
+
+        // Dipan bambu bilik tidur (kiri-belakang, Y=1.00..1.56)
+        this.addBox(body, new THREE.Vector3(-4.0, 1.28, -3.525), new THREE.Vector3(1.05, 0.28, 0.875), 0.8);
+
+        // Tungku api tradisional Rapu (sisi kiri, Y=1.00..1.65 — > autostep 0.45 m agar pemain tidak menginjak bara)
+        this.addBox(body, new THREE.Vector3(-4.05, 1.325, 0.9), new THREE.Vector3(0.7, 0.325, 0.75), 0.8);
       }
 
       // tangga beranda -> ramp dari kaki tangga (z luar) ke tepi lantai.
@@ -323,6 +434,8 @@ export class PhysicsWorld {
         );
       }
 
+      this.addHouseRoofCameraColliders(body);
+
       if (ladder) {
         const min = ladder.min.clone().add(new THREE.Vector3(house.pos[0], house.pos[1], house.pos[2]));
         const max = ladder.max.clone().add(new THREE.Vector3(house.pos[0], house.pos[1], house.pos[2]));
@@ -357,6 +470,80 @@ export class PhysicsWorld {
     return hit ? 300 - hit.timeOfImpact : 0;
   }
 
+  /**
+   * Cek tinggi langit-langit / atap / loteng tepat di atas tubuh pemain agar pivot kamera TPS
+   * otomatis merunduk di bawah atap miring rendah (mis. tepi dek belakang) dan tidak tembus keluar.
+   */
+  probeCameraCeiling(x: number, yStart: number, z: number, maxUpDist: number, radius = 0.18): number | null {
+    if (maxUpDist <= 0.01) return null;
+    const ball = radius === 0.18 ? this.ceilProbeBall : new RAPIER.Ball(radius);
+    const hit = this.world.castShape(
+      { x, y: yStart, z },
+      PhysicsWorld.IDENTITY_ROT,
+      { x: 0, y: 1, z: 0 },
+      ball,
+      0,
+      maxUpDist,
+      false,
+      undefined,
+      PhysicsWorld.CAMERA_QUERY_GROUP,
+      this.playerCollider,
+      this.playerBody,
+    );
+    return hit ? hit.time_of_impact : null;
+  }
+
+  /**
+   * Sphere-cast + raycast lengan kamera TPS dari pivot ke arah kamera;
+   * mengembalikan jarak aman bebas tembus dinding, lantai, loteng, maupun atap miring.
+   */
+  castCameraArm(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    maxDist: number,
+    radius = 0.22,
+  ): number {
+    if (maxDist <= 0.01) return 0;
+    let safeDist = maxDist;
+
+    const ball = radius === 0.22 ? this.camProbeBall : new RAPIER.Ball(radius);
+    const shapeHit = this.world.castShape(
+      { x: origin.x, y: origin.y, z: origin.z },
+      PhysicsWorld.IDENTITY_ROT,
+      { x: dir.x, y: dir.y, z: dir.z },
+      ball,
+      0,
+      maxDist,
+      false,
+      undefined,
+      PhysicsWorld.CAMERA_QUERY_GROUP,
+      this.playerCollider,
+      this.playerBody,
+    );
+    if (shapeHit) {
+      safeDist = Math.min(safeDist, Math.max(0, shapeHit.time_of_impact - 0.03));
+    }
+
+    const ray = new RAPIER.Ray(
+      { x: origin.x, y: origin.y, z: origin.z },
+      { x: dir.x, y: dir.y, z: dir.z },
+    );
+    const rayHit = this.world.castRay(
+      ray,
+      maxDist,
+      false,
+      undefined,
+      PhysicsWorld.CAMERA_QUERY_GROUP,
+      this.playerCollider,
+      this.playerBody,
+    );
+    if (rayHit) {
+      safeDist = Math.min(safeDist, Math.max(0, rayHit.timeOfImpact - radius));
+    }
+
+    return safeDist;
+  }
+
   /** Raycast kamera TPS agar tidak menembus dinding/lantai/atap; mengembalikan jarak aman atau null. */
   raycastCamera(from: THREE.Vector3, to: THREE.Vector3): number | null {
     const dx = to.x - from.x;
@@ -364,23 +551,26 @@ export class PhysicsWorld {
     const dz = to.z - from.z;
     const dist = Math.hypot(dx, dy, dz);
     if (dist < 0.01) return null;
-    const ray = new RAPIER.Ray(
-      { x: from.x, y: from.y, z: from.z },
-      { x: dx / dist, y: dy / dist, z: dz / dist },
-    );
-    const hit = this.world.castRay(ray, dist, true, undefined, undefined, this.playerCollider, this.playerBody);
-    return hit ? hit.timeOfImpact : null;
+    const inv = 1 / dist;
+    const dir = new THREE.Vector3(dx * inv, dy * inv, dz * inv);
+    const safe = this.castCameraArm(from, dir, dist);
+    return safe < dist ? safe : null;
   }
 
   /** Gerakkan capsule pemain; mengembalikan posisi kaki baru. */
   movePlayer(current: THREE.Vector3, desired: THREE.Vector3): { position: THREE.Vector3; grounded: boolean } {
     // sinkronkan body ke posisi sekarang (capsule center = kaki + 0.94)
     this.playerBody.setTranslation({ x: current.x, y: current.y + 0.94, z: current.z }, true);
-    this.controller.computeColliderMovement(this.playerCollider, {
-      x: desired.x,
-      y: desired.y,
-      z: desired.z,
-    });
+    this.controller.computeColliderMovement(
+      this.playerCollider,
+      {
+        x: desired.x,
+        y: desired.y,
+        z: desired.z,
+      },
+      undefined,
+      PhysicsWorld.PLAYER_GROUP,
+    );
     const corrected = this.controller.computedMovement();
     const next = new THREE.Vector3(
       current.x + corrected.x,
